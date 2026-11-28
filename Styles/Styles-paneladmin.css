@@ -1297,3 +1297,13 @@ body[data-vista="mapa"] .topbar h1 { font-size: 1.375rem; }
 /* Aviso emergente legible en tema claro (antes quedaba texto oscuro sobre fondo oscuro) */
 :root[data-tema="claro"] .toast { background: #17104A; color: #fff; }
 @media (prefers-color-scheme: light) { :root[data-tema="auto"] .toast { background: #17104A; color: #fff; } }
+
+.liq-fila.rep { grid-template-columns: minmax(0, 2.3fr) .6fr 1fr 1fr 1.2fr 1.3fr auto; }
+.liq-entrego { display: flex; flex-direction: column; gap: 3px; }
+.liq-entrego .liq-dif { font-size: .74rem; }
+.liq-fila .liq-quien small { white-space: normal; }
+@media (max-width: 760px) {
+  .liq-fila.rep { grid-template-columns: 1fr 1fr; }
+  .liq-fila > [data-l] { display: flex; flex-direction: column; }
+  .liq-fila > [data-l]::before { margin-bottom: 1px; }
+}
