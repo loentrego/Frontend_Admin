@@ -11,6 +11,8 @@
 //    POST /api/sistema/nginx/probar (nginx -t) · POST /api/sistema/nginx/aplicar (probar + recargar)
 //    GET  /api/sistema/respaldos · POST /api/sistema/respaldos            (vps/respaldo.sh)
 //    GET  /api/sistema/seguridad · DELETE /api/sistema/bloqueos/:ip      (intentos_ingreso, fail2ban, errores 5xx)
+//    GET  /api/sistema/ajustes · PUT /api/sistema/ajustes { correos, telefonos, redes }   (tabla ajustes)
+//    GET  /api/sistema/admins · POST /api/sistema/admins/enlaces · DELETE /api/sistema/admins/enlaces/:id   (usuarios, enlaces_registro)
 //  Mientras no hay backend: sin datos, o "datos de ejemplo" si se pide (guardados solo en este navegador).
 // =====================================================================
 (() => {
@@ -69,10 +71,17 @@
         { archivo: 'default', habilitado: false, aplicado: true, dominios: ['_ (cualquier otro)'] },
       ],
       respaldos: Array.from({ length: 7 }, (_, i) => ({ id: `r${i}`, fecha: iso(ahora - (i * d) - 6 * h), bytes: 38e6 - i * 9e5, segundos: 41 + (i % 3) * 6, ok: true })),
+      ajustes: {
+        correos: { ventas: 'ventas@loentrego.com', soporte: 'soporte@loentrego.com', tecnologia: 'dev@loentrego.com', general: 'contacto@loentrego.com' },
+        telefonos: { general: null, ventas: null },
+        redes: { instagram: 'https://instagram.com/loentrego', facebook: 'https://facebook.com/loentrego' },
+      },
+      admins: [{ id: 'a1', nombre: 'Administrador general', usuario: 'admin', correo: null, estado: 'activo', creado: iso(ahora - 60 * d) }],
+      enlacesAdmin: [],
       bloqueadas: [{ ip: '185.220.101.4', motivo: 'Muchos intentos por SSH', hasta: iso(ahora + 50 * min) }, { ip: '45.148.10.62', motivo: 'Muchos intentos en /api/login', hasta: iso(ahora + 3 * h) }],
     });
     let s;
-    try { s = JSON.parse(localStorage.getItem(K_DATOS)) || base(); } catch { s = base(); }
+    try { s = { ...base(), ...(JSON.parse(localStorage.getItem(K_DATOS)) || {}) }; } catch { s = base(); }   // completa lo que falte si se guardó con una versión anterior
     const guardar = () => { try { localStorage.setItem(K_DATOS, JSON.stringify(s)); } catch { /* */ } };
 
     // Recursos que se mueven un poco (paseo aleatorio)
@@ -130,6 +139,16 @@
       if (rec === 'respaldos') {
         if (m === 'POST') { s.respaldos.unshift({ id: 'r' + Date.now(), fecha: iso(Date.now()), bytes: s.respaldos[0].bytes + 2e5, segundos: 44, ok: true }); s.respaldos = s.respaldos.slice(0, 14); guardar(); }
         return { respaldos: s.respaldos, destino: 'Copia cifrada fuera del VPS', retencion_dias: 14 };
+      }
+      if (rec === 'ajustes') { if (m === 'PUT') { s.ajustes = { ...s.ajustes, ...b }; guardar(); } return s.ajustes; }
+      if (rec === 'admins') {
+        const vivos = () => s.enlacesAdmin.filter((x) => !x.usado && !x.revocado && new Date(x.vence) > Date.now());
+        if (m === 'POST') {
+          const token = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+          s.enlacesAdmin.push({ id: 'e' + Date.now(), token, nota: b.nota || '', creado: iso(Date.now()), vence: iso(Date.now() + d) }); guardar();
+        }
+        if (m === 'DELETE') { const x = s.enlacesAdmin.find((e) => e.id === extra); if (x) x.revocado = true; guardar(); }
+        return { admins: s.admins, enlaces: vivos() };
       }
       if (rec === 'bloqueos' && m === 'DELETE') { s.bloqueadas = s.bloqueadas.filter((x) => x.ip !== decodeURIComponent(id)); guardar(); return { ok: true }; }
       if (rec === 'seguridad') {
@@ -357,6 +376,65 @@
       </div>`;
   };
 
+  // Correos, teléfonos y redes que muestran la web, los formularios y la página de enlaces
+  const ETIQ = {
+    correos: { ventas: 'Ventas', soporte: 'Soporte', tecnologia: 'Tecnología', general: 'General' },
+    telefonos: { general: 'General', ventas: 'Ventas' },
+    redes: { instagram: 'Instagram', facebook: 'Facebook' },
+  };
+  V.contacto = async (el) => {
+    if (fuente === 'sin') { el.innerHTML = sinDatos(); return; }
+    const a = await pedir('GET', '/api/sistema/ajustes');
+    const grupo = (k, titulo, tipo, ayuda, ph) => `
+      <article class="caja"><header><h2>${titulo}</h2><small>${ayuda}</small></header>
+        <div class="campos">${Object.entries(ETIQ[k]).map(([c, t]) => `
+          <label class="campo"><span>${t}</span><input type="${tipo}" name="${k}.${c}" value="${esc(a[k]?.[c] ?? '')}" placeholder="${ph(c)}" ${tipo === 'tel' ? 'inputmode="numeric" maxlength="12"' : ''}></label>`).join('')}</div>
+      </article>`;
+    el.innerHTML = `
+      <p class="sub">Lo que ve la gente en la web (Contacto, pie de página), en los formularios de registro y en la página de enlaces. Un campo vacío no se muestra.</p>
+      <form id="form-contacto" class="vista-form">
+        <div class="dos">
+          ${grupo('correos', 'Correos', 'email', '4 en la página de Contacto', (c) => `${c === 'tecnologia' ? 'dev' : c === 'general' ? 'contacto' : c}@loentrego.com`)}
+          <div class="col">
+            ${grupo('telefonos', 'Teléfonos', 'tel', 'Por ahora sin número', () => 'Sin número por ahora')}
+            ${grupo('redes', 'Redes', 'url', 'Enlace completo', (c) => `https://${c}.com/loentrego`)}
+          </div>
+        </div>
+        <div class="acciones"><button type="submit" class="btn-primario">Guardar cambios</button></div>
+      </form>`;
+  };
+
+  // Administradores: quiénes tienen cuenta y enlaces para crear nuevas (un uso, 24 h)
+  const urlRegistroAdmin = (token) => (/github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname)
+    ? `https://loentrego.github.io/Frontend_Links/form%20admin/?t=${token}`
+    : `https://loentrego.com/registro-admin?t=${token}`);
+  V.admins = async (el) => {
+    if (fuente === 'sin') { el.innerHTML = sinDatos(); return; }
+    const r = await pedir('GET', '/api/sistema/admins');
+    el.innerHTML = `
+      <div class="dos">
+        <article class="caja"><header><h2>Nuevo administrador</h2></header>
+          <p class="sub">Genera un enlace y envíaselo a la persona. Con él llena el formulario de registro y crea su propio usuario y contraseña. Sirve <b>una sola vez</b> y vence en <b>24 horas</b>.</p>
+          <form id="form-admin" class="formulario">
+            <label class="campo"><span>¿Para quién es? (solo para ti)</span><input type="text" name="nota" maxlength="60" placeholder="Ej. Laura, coordinadora de operación"></label>
+            <div class="acciones"><button type="submit" class="btn-primario">Generar enlace</button></div>
+          </form>
+        </article>
+        <article class="caja"><header><h2>Enlaces vigentes</h2><small>Sin usar</small></header>
+          ${r.enlaces.length ? `<ul class="filas">${r.enlaces.map((x) => `<li class="enlace">
+            <span class="punto info"></span>
+            <span class="fila-main"><b>${esc(x.nota || 'Sin nota')}</b><code class="url" title="${esc(urlRegistroAdmin(x.token))}">${esc(urlRegistroAdmin(x.token))}</code><small>Vence ${fecha(x.vence)}</small></span>
+            <span class="fila-lado"><button type="button" class="btn-sec sm" data-accion="copiar-enlace" data-url="${esc(urlRegistroAdmin(x.token))}">Copiar</button><button type="button" class="btn-sec sm" data-accion="revocar-enlace" data-id="${x.id}">Anular</button></span>
+          </li>`).join('')}</ul>` : vacio('No hay enlaces sin usar.')}
+        </article>
+      </div>
+      <article class="caja"><header><h2>Administradores</h2><small>Entran al panel de operación</small></header>
+        <ul class="filas">${r.admins.map((x) => `<li><span class="punto ${x.estado === 'activo' ? 'ok' : 'off'}"></span>
+          <span class="fila-main"><b>${esc(x.nombre)}</b><small class="mono">${esc(x.usuario)}${x.correo ? ' · ' + esc(x.correo) : ''}</small></span>
+          <span class="fila-lado"><small>desde ${fecha(x.creado, false)}</small></span></li>`).join('')}</ul>
+      </article>`;
+  };
+
   V.seguridad = async (el) => {
     if (fuente === 'sin') { el.innerHTML = sinDatos(); return; }
     const s = await pedir('GET', '/api/sistema/seguridad');
@@ -416,6 +494,14 @@
       b.disabled = true; b.textContent = 'Respaldando…';
       await pedir('POST', '/api/sistema/respaldos'); toast('Respaldo listo'); ir('respaldos');
     },
+    'copiar-enlace': async (b) => {
+      try { await navigator.clipboard.writeText(b.dataset.url); toast('Enlace copiado'); }
+      catch { prompt('Copia el enlace:', b.dataset.url); }
+    },
+    'revocar-enlace': async (b) => {
+      if (!await confirmar('Anular enlace', '<p>El enlace deja de servir de inmediato. Si ya lo enviaste, la persona no podrá registrarse con él.</p>', 'Anular', true)) return;
+      await pedir('DELETE', `/api/sistema/admins/enlaces/${b.dataset.id}`); toast('Enlace anulado'); ir('admins');
+    },
     desbloquear: async (b) => {
       if (!await confirmar('Desbloquear IP', `<p>La IP <code>${esc(b.dataset.ip)}</code> podrá volver a intentar entrar.</p>`, 'Desbloquear')) return;
       await pedir('DELETE', `/api/sistema/bloqueos/${encodeURIComponent(b.dataset.ip)}`); toast('IP desbloqueada'); ir('seguridad');
@@ -452,6 +538,28 @@
   });
 
   document.addEventListener('submit', async (ev) => {
+    if (ev.target.id === 'form-contacto') {
+      ev.preventDefault();
+      const f = new FormData(ev.target), cuerpo = { correos: {}, telefonos: {}, redes: {} };
+      for (const [k, v] of f.entries()) { const [g, c] = k.split('.'); const t = String(v).trim(); cuerpo[g][c] = t || null; }
+      const malo = Object.values(cuerpo.correos).find((c) => c && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(c));
+      if (malo) { toast(`Revisa el correo ${malo}`, 'error'); return; }
+      for (const c of Object.keys(cuerpo.telefonos)) { if (cuerpo.telefonos[c]) { const d = cuerpo.telefonos[c].replace(/\D/g, ''); if (!/^(3\d{9}|60\d{8})$/.test(d)) { toast('El teléfono debe ser un celular (3…) o fijo (60…) de 10 dígitos', 'error'); return; } cuerpo.telefonos[c] = d; } }
+      const redMala = Object.values(cuerpo.redes).find((u) => u && !/^https:\/\/[^\s]+$/.test(u));
+      if (redMala) { toast('Las redes van con el enlace completo (https://…)', 'error'); return; }
+      try { await pedir('PUT', '/api/sistema/ajustes', cuerpo); toast('Contacto y redes guardados'); ir('contacto'); } catch (err) { toast(err.message, 'error'); }
+      return;
+    }
+    if (ev.target.id === 'form-admin') {
+      ev.preventDefault();
+      try {
+        const r = await pedir('POST', '/api/sistema/admins/enlaces', { nota: new FormData(ev.target).get('nota').trim() });
+        await ir('admins');
+        const nuevo = r.enlaces[r.enlaces.length - 1];
+        if (nuevo) { try { await navigator.clipboard.writeText(urlRegistroAdmin(nuevo.token)); toast('Enlace generado y copiado'); } catch { toast('Enlace generado'); } }
+      } catch (err) { toast(err.message, 'error'); }
+      return;
+    }
     if (ev.target.id !== 'form-mant') return;
     ev.preventDefault();
     const f = new FormData(ev.target);

@@ -269,3 +269,12 @@ details summary { margin-top: 10px; font-size: 0.8rem; font-weight: 600; color: 
   .sn-cab { flex-direction: column; align-items: flex-start; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+
+/* ---------- Contacto y redes · Administradores ---------- */
+.campos { display: grid; gap: 10px; }
+.col { display: flex; flex-direction: column; gap: 16px; }
+.vista-form { display: flex; flex-direction: column; gap: 4px; }
+.campo input::placeholder { color: var(--suave); opacity: .7; }
+.enlace .url { display: block; margin: 3px 0; padding: 0; background: none; font-size: .74rem; color: var(--cielo); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fila-lado .btn-sec + .btn-sec { margin-top: 0; }
+.enlace .fila-lado { flex-direction: row; gap: 6px; }
