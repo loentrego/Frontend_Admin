@@ -16,6 +16,7 @@ Cuentas de prueba (temporales, sin backend): `sistema` / `sistema123` entra aqu�
 - **Mantenimiento**: poner un sitio en mantenimiento ya, o programarlo con inicio, regreso y mensaje (tabla `mantenimientos`).
 - **Nginx**: habilitar o deshabilitar archivos de `sites-available`; "Probar y aplicar" corre `nginx -t` y recarga solo si pasa. La configuración no se edita aquí.
 - **Respaldos y HTTPS**: último respaldo, respaldar ahora y días que le quedan a cada certificado.
+- **Mapa** (`mapa.html`): el mismo mapa del admin, pero aquí también se editan las **áreas** (tabla `areas`): límite, nombre, departamento, tarifa del envío y si están activas. El admin solo edita zonas. Exporta e importa GeoJSON y genera el SQL de áreas y de zonas (las áreas se cargan primero). Por ahora se guarda en este navegador (`loentrego-areas-v1`) y el mapa del admin lee esas mismas áreas.
 - **Seguridad**: intentos de ingreso fallidos, IPs bloqueadas por fail2ban (con desbloquear) y errores 5xx recientes.
 
 ## Datos

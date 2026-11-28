@@ -1328,3 +1328,26 @@ body[data-vista="mapa"] .topbar h1 { font-size: 1.375rem; }
   .liq-peds li { grid-template-columns: auto minmax(0, 1fr); }
   .liq-peds .pill, .liq-ped-num { grid-column: 2; justify-self: start; text-align: left; }
 }
+
+/* Mapa · casilla en el formulario del área (panel de sistema) */
+.mz-form label.mz-check { flex-direction: row; align-items: center; gap: 8px; font-size: 0.8125rem; color: var(--text); cursor: pointer; }
+.mz-form label.mz-check input { width: 18px; height: 18px; accent-color: var(--lima); }
+.mz-det-cab code, .mz-fuente code { font: 600 0.75rem 'JetBrains Mono', ui-monospace, monospace; }
+
+/* Mapa en el panel de sistema: página propia, sin barra lateral */
+.mz-sistema .main { height: 100dvh; }
+.mz-volver { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border-radius: var(--r-md); border: 1px solid var(--border-strong); background: rgba(21, 16, 52, 0.86); color: var(--text); font-weight: 600; font-size: 0.875rem; text-decoration: none; }
+.mz-volver:hover { background: var(--bg-raised); }
+.mz-sistema .topbar-title small { display: block; color: var(--muted); font-size: 0.8125rem; font-weight: 500; }
+:root[data-tema="claro"] .mz-volver { background: rgba(255, 255, 255, .9); color: #1B1370; }
+/* el panel admin oculta el menú de exportar; el de sistema lo usa */
+.mz-sistema .mz-menu-wrap { display: block !important; }
+.mz-sistema #mz-menu { display: flex !important; }
+.mz-sistema #mz-menu[hidden] { display: none !important; }
+@media (prefers-color-scheme: light) { :root[data-tema="auto"] .mz-volver { background: rgba(255, 255, 255, .9); color: #1B1370; } }
+:root[data-tema="claro"] .mz-menu { background: #FFFFFF; }
+:root[data-tema="claro"] .mz-menu button, :root[data-tema="claro"] .mz-menu-btn { color: #1B1370; }
+@media (prefers-color-scheme: light) {
+  :root[data-tema="auto"] .mz-menu { background: #FFFFFF; }
+  :root[data-tema="auto"] .mz-menu button, :root[data-tema="auto"] .mz-menu-btn { color: #1B1370; }
+}

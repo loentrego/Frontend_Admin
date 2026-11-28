@@ -9,6 +9,9 @@
 //   2. ZONAS DE REPARTO (editables): el área que atiende cada repartidor.
 //      Son las que usa la AUTOASIGNACIÓN y se exportan a GeoJSON / PostGIS.
 //
+//  3. ÁREAS (municipios con cobertura y su tarifa): en el panel admin solo se ven;
+//     en el panel de sistema (montar({ areas: true })) también se editan.
+//
 //  No se rastrea la ubicación de los repartidores: el mapa solo muestra
 //  zonas asignadas y la demanda de pedidos.
 //
@@ -18,6 +21,8 @@
   'use strict';
 
   const CLAVE = 'loentrego-admin-zonas-v2';   // v2: se empieza sin zonas
+  const CLAVE_AREAS = 'loentrego-areas-v1';     // áreas de cobertura (las edita el panel de sistema)
+  const TARIFA_BASE = 10000;
   const PEDIDOS_POR_REPARTIDOR = 12;
   const FUENTE_UI = 'Poppins, system-ui, sans-serif';
 
@@ -40,6 +45,11 @@
     soacha: [B.b8, B.b9, B.b10, B.b11, B.b12, [4.525, -74.200], [4.520, -74.245], [4.555, -74.285], [4.610, -74.280], [4.655, -74.250]],
   };
   const MUNICIPIOS = { bogota: 'Bogotá', funza: 'Funza', soacha: 'Soacha' };
+  const AREAS_INICIALES = () => [
+    { id: 'bogota', nombre: 'Bogotá', departamento: 'Bogotá D.C.', tarifa: TARIFA_BASE, activa: true },
+    { id: 'funza', nombre: 'Funza', departamento: 'Cundinamarca', tarifa: TARIFA_BASE, activa: true },
+    { id: 'soacha', nombre: 'Soacha', departamento: 'Cundinamarca', tarifa: TARIFA_BASE, activa: true },
+  ].map((a) => ({ ...a, partes: [COBERTURA[a.id].map(([la, lo]) => [lo, la])] }));
 
   // ---------- Demanda de ejemplo por localidad: [pedidos hoy, minutos promedio] ----------
   const DEMANDA = {
@@ -180,16 +190,18 @@
   function recortarVecinas(ganadora) {
     const pc = window.polygonClipping;
     if (!pc) return [];
+    const esArea = areas.includes(ganadora);
     const g = aPC(ganadora), eliminadas = [];
-    zonas = zonas.filter((z) => {
+    const quedan = (esArea ? areas : zonas).filter((z) => {
       if (z === ganadora) return true;
       try {
         const res = dePC(pc.difference(aPC(z), g));
-        if (!res.length) { eliminadas.push(z); return false; }
+        if (!res.length) { if (esArea) return true; eliminadas.push(z); return false; }
         z.partes = res;
       } catch { /* geometría rara: se deja igual */ }
       return true;
     });
+    if (esArea) areas = quedan; else zonas = quedan;
     return eliminadas;
   }
 
@@ -233,8 +245,9 @@
     return zonas0;
   }
 
-  const COB_LONLAT = Object.values(COBERTURA).map((pol) => pol.map(([la, lo]) => [lo, la]));
-  const enCobertura = ([lo, la]) => COB_LONLAT.some((r) => dentroAnillo(lo, la, r));
+  const enCobertura = ([lo, la]) => areas.some((a) => dentroZona(lo, la, a));
+  const areaDe = (id) => areas.find((a) => a.id === id);
+  const pesos = (n) => '$' + fmt(Math.round(Number(n) || 0));
 
   // Un color propio para cada localidad (ninguno se repite): tonos repartidos con el ángulo áureo
   // Paleta de la marca (fríos, lavandas, menta, lima, ámbar y rosas), alternando familias para que vecinas no se parezcan
@@ -255,7 +268,16 @@
   // ---------- Estado ----------
   let zonas = [];        // zonas de reparto (editables)
   let territorio = [];   // localidades (solo lectura)
+  let areas = [];        // áreas de cobertura (editables solo en el panel de sistema)
+  let puedeAreas = false;
   let tipo = 'localidades';
+  function cargarAreas() {
+    try {
+      const d = JSON.parse(localStorage.getItem(CLAVE_AREAS) || 'null');
+      if (d && Array.isArray(d.areas) && d.areas.length) { areas = d.areas; return; }
+    } catch { /* datos dañados */ }
+    areas = AREAS_INICIALES();
+  }
   function cargar() {
     try {
       const d = JSON.parse(localStorage.getItem(CLAVE) || 'null');
@@ -275,7 +297,10 @@
   }
   let avisoGuardado = 0;
   function guardar() {
-    try { localStorage.setItem(CLAVE, JSON.stringify({ version: 1, actualizado: new Date().toISOString(), zonas })); } catch { /* modo privado */ }
+    try {
+      localStorage.setItem(CLAVE, JSON.stringify({ version: 1, actualizado: new Date().toISOString(), zonas }));
+      if (puedeAreas) localStorage.setItem(CLAVE_AREAS, JSON.stringify({ version: 1, actualizado: new Date().toISOString(), areas }));
+    } catch { /* modo privado */ }
     const el = $('#mz-guardado');
     if (el) { el.textContent = 'Cambios guardados'; el.classList.add('ok'); clearTimeout(avisoGuardado); avisoGuardado = setTimeout(() => { el.classList.remove('ok'); el.textContent = 'Se guarda en este navegador'; }, 1800); }
     huboCambio();
@@ -294,6 +319,29 @@
       type: 'FeatureCollection', name: 'zonas_loentrego',
       features: zonas.map((z) => ({ type: 'Feature', id: z.id, properties: { id: z.id, nombre: z.nombre, area_id: z.municipio, repartidor_id: z.repartidores[0] || null, capacidad_diaria: Number(z.capacidad) || PEDIDOS_POR_REPARTIDOR }, geometry: geometria(z) })),
     };
+  }
+  function areasGeoJSON() {
+    return {
+      type: 'FeatureCollection', name: 'areas_loentrego',
+      features: areas.map((a) => ({ type: 'Feature', id: a.id, properties: { id: a.id, nombre: a.nombre, departamento: a.departamento, tarifa: Number(a.tarifa) || 0, activa: a.activa !== false }, geometry: geometria(a) })),
+    };
+  }
+  function areasDeGeoJSON(gj) {
+    const feats = gj && gj.type === 'FeatureCollection' ? gj.features || [] : gj && gj.type === 'Feature' ? [gj] : null;
+    if (!feats) throw new Error('El archivo no es un GeoJSON de polígonos (FeatureCollection o Feature).');
+    const usados = new Set(), salida = [];
+    feats.forEach((f, n) => {
+      const g = f && f.geometry, p = (f && f.properties) || {};
+      if (!g) return;
+      const partes = partesDe(g);
+      if (!partes.length) return;
+      let id = slug(p.id ?? f.id ?? p.nombre ?? p.name ?? `area-${n + 1}`);
+      while (usados.has(id)) id += '-2';
+      usados.add(id);
+      salida.push({ id, nombre: String(p.nombre || p.name || `Área ${n + 1}`), departamento: String(p.departamento || 'Cundinamarca'), tarifa: Math.max(0, Math.round(Number(p.tarifa ?? TARIFA_BASE)) || 0), activa: p.activa !== false, partes });
+    });
+    if (!salida.length) throw new Error('No se encontró ningún área válida en el archivo.');
+    return salida;
   }
   function territorioGeoJSON() {
     return { type: 'FeatureCollection', name: 'localidades_loentrego', features: territorio.map((t) => ({ type: 'Feature', id: t.id, properties: { id: t.id, nombre: t.nombre, municipio: t.municipio, tipo: t.tipo, aproximado: t.aproximado, fuente: t.fuente }, geometry: geometria(t) })) };
@@ -333,7 +381,7 @@
       const mun = String(p.area_id || p.area || p.municipio || '').toLowerCase();
       salida.push({
         id, nombre: String(p.nombre || p.name || `Zona ${n + 1}`),
-        municipio: MUNICIPIOS[mun] ? mun : (Object.keys(MUNICIPIOS).find((k) => MUNICIPIOS[k].toLowerCase() === mun) || 'bogota'),
+        municipio: areaDe(mun) ? mun : ((areas.find((a) => a.nombre.toLowerCase() === mun) || areas[0] || { id: 'bogota' }).id),
         repartidores: p.repartidor_id ? [String(p.repartidor_id)] : Array.isArray(p.repartidores) ? p.repartidores.map(String).slice(0, 1) : [],
         capacidad: Number(p.capacidad_diaria ?? p.capacidad) || PEDIDOS_POR_REPARTIDOR, prioridad: Number(p.prioridad) || 0, partes,
       });
@@ -371,16 +419,35 @@ COMMIT;
 `;
   }
 
+  function aSQLAreas() {
+    const fecha = new Date().toISOString().slice(0, 10);
+    const filas = areasGeoJSON().features.map((f) => {
+      const p = f.properties;
+      return `INSERT INTO areas (id, nombre, departamento, tarifa, activa, contorno)
+VALUES (${sqlTexto(p.id)}, ${sqlTexto(p.nombre)}, ${sqlTexto(p.departamento)}, ${p.tarifa}, ${p.activa},
+  ST_Multi(ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON(${sqlTexto(JSON.stringify(f.geometry))}), 4326))))
+ON CONFLICT (id) DO UPDATE SET nombre = EXCLUDED.nombre, departamento = EXCLUDED.departamento, tarifa = EXCLUDED.tarifa,
+  activa = EXCLUDED.activa, contorno = EXCLUDED.contorno;`;
+    });
+    return `-- LoEntrego · Áreas de cobertura para PostGIS (generado desde el panel de sistema, ${fecha})
+-- Carga en la tabla "areas" (tecnico_loentrego/db/esquema.sql). Cárgalas ANTES que las zonas:
+-- zonas.area_id apunta a areas.id. Coordenadas WGS84 (EPSG:4326).
+
+BEGIN;
+${filas.join('\n\n')}
+COMMIT;
+`;
+  }
+
   // ---------- Validación ----------
   const LAT = [4.465, 4.808], LON = [-74.288, -74.016];
   function validar() {
     const res = { solapes: new Map(), huecos: 0, muestras: 0, cruzadas: [] };
     zonas.forEach((z) => z.partes.forEach((r) => { if (autoCruce(r)) res.cruzadas.push(z.nombre); }));
-    const cob = Object.values(COBERTURA).map((p) => p.map(([la, lo]) => [lo, la]));
     const N = 140, TOL = 2e-5;
     for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
       const lon = LON[0] + (LON[1] - LON[0]) * i / N, lat = LAT[0] + (LAT[1] - LAT[0]) * j / N;
-      if (!cob.some((r) => dentroAnillo(lon, lat, r))) continue;
+      if (!areas.some((a) => a.activa !== false && dentroZona(lon, lat, a))) continue;
       res.muestras++;
       const en = zonas.filter((z) => dentroZona(lon, lat, z) && distBorde(lon, lat, z) > TOL);
       if (!en.length && !zonas.some((z) => dentroZona(lon, lat, z) || distBorde(lon, lat, z) <= TOL)) res.huecos++;
@@ -468,7 +535,10 @@ COMMIT;
   const capaCalles = document.createElement('canvas');
   const capaCalor = document.createElement('canvas');
   let puntos = [];
-  const lista = () => (tipo === 'localidades' ? territorio : zonas);
+  const listaDe = (t) => (t === 'localidades' ? territorio : t === 'areas' ? areas : zonas);
+  const lista = () => listaDe(tipo);
+  const editables = () => (tipo === 'areas' ? areas : zonas);   // lo que se edita con el ratón
+  const editando = () => (tipo === 'reparto' || tipo === 'areas') && modo === 'editar' && elegida !== null && !!editables()[elegida];
 
   function medir() {
     const r = canvas.getBoundingClientRect();
@@ -551,7 +621,7 @@ COMMIT;
   }
   function imanVertice(x, y, excluir) {
     let mejor = null, d = 10;
-    zonas.forEach((z, zi) => z.partes.forEach((ring, pi) => ring.forEach((v, vi) => {
+    editables().forEach((z, zi) => z.partes.forEach((ring, pi) => ring.forEach((v, vi) => {
       if (excluir && ((excluir.zi === zi && excluir.pi === pi && excluir.vi === vi) || v === excluir.v || (excluir.gemelos || []).includes(v))) return;
       const [px, py] = aPx(v[0], v[1]), dd = Math.hypot(px - x, py - y);
       if (dd < d) { d = dd; mejor = v; }
@@ -567,7 +637,7 @@ COMMIT;
   // Imán a bordes: si no hay una esquina cerca, el punto se pega sobre el borde de otra zona
   function imanBorde(x, y, excluir, tol = 10) {
     let mejor = null, d = tol;
-    zonas.forEach((z) => z.partes.forEach((ring) => ring.forEach((a, i) => {
+    editables().forEach((z) => z.partes.forEach((ring) => ring.forEach((a, i) => {
       const b = ring[(i + 1) % ring.length];
       if (excluir && [a, b].some((v) => v === excluir.v || (excluir.gemelos || []).includes(v))) return;
       const q = proyectar(x, y, aPx(a[0], a[1]), aPx(b[0], b[1]));
@@ -579,7 +649,7 @@ COMMIT;
   // Las esquinas cercanas se pegan al borde de la vecina y las esquinas de la vecina se copian al borde
   // de esta zona: así comparten el mismo borde exacto. Tolerancia: unos 32 px en pantalla (entre 40 y 400 m).
   function pegarVecinas(z) {
-    const otras = zonas.filter((o) => o !== z);
+    const otras = (areas.includes(z) ? areas : zonas).filter((o) => o !== z);
     if (!otras.length || !z.partes.length) return false;
     const [lo0, la0] = z.partes[0][0];
     const p1 = aPx(lo0, la0), p2 = aPx(lo0, la0 + 0.001);
@@ -637,8 +707,8 @@ COMMIT;
     ctx.clearRect(0, 0, W, H);
     // todo se recorta a la zona de cobertura: fuera de ella no entregamos y no se dibuja nada
     const cob = new Path2D();
-    Object.values(COBERTURA).forEach((pol) => { pol.forEach(([la, lo], i) => { const [x, y] = aPx(lo, la); i ? cob.lineTo(x, y) : cob.moveTo(x, y); }); cob.closePath(); });
-    ctx.save(); ctx.clip(cob, 'nonzero');
+    areas.forEach((a) => a.partes.forEach((ring) => { ring.forEach(([lo, la], i) => { const [x, y] = aPx(lo, la); i ? cob.lineTo(x, y) : cob.moveTo(x, y); }); cob.closePath(); }));
+    ctx.save(); ctx.clip(cob, 'evenodd');
     ctx.drawImage(capaCalles, 0, 0, W, H);
     const fs = Math.max(10.5, Math.min(12.5, W / 72));
     ctx.font = `600 ${fs}px ${FUENTE_UI}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -660,15 +730,22 @@ COMMIT;
     ctx.restore();
     // borde suave de la cobertura
     ctx.setLineDash([4, 5]); ctx.strokeStyle = T().cob; ctx.lineWidth = 0.9; ctx.stroke(cob); ctx.setLineDash([]);
+    // áreas: inactivas en coral; al editar áreas se ven todas con su nombre y tarifa
+    areas.forEach((a) => {
+      if (tipo !== 'areas' && a.activa !== false) return;
+      trazar(a);
+      if (tipo === 'areas') { ctx.fillStyle = a.activa === false ? 'rgba(255,107,131,.10)' : 'rgba(181,219,46,.07)'; ctx.fill('evenodd'); }
+      ctx.setLineDash(a.activa === false ? [6, 4] : []); ctx.strokeStyle = a.activa === false ? 'rgba(255,107,131,.85)' : 'rgba(181,219,46,.8)'; ctx.lineWidth = 1.6; ctx.stroke(); ctx.setLineDash([]);
+    });
     const L = lista();
-    if (encima && !(encima.t === tipo && encima.i === elegida) && modo !== 'dibujar') { const o = (encima.t === 'localidades' ? territorio : zonas)[encima.i]; if (o) { trazar(o); ctx.strokeStyle = T().resalte; ctx.lineWidth = 2; ctx.stroke(); } }
+    if (encima && !(encima.t === tipo && encima.i === elegida) && modo !== 'dibujar') { const o = listaDe(encima.t)[encima.i]; if (o) { trazar(o); ctx.strokeStyle = T().resalte; ctx.lineWidth = 2; ctx.stroke(); } }
     if (elegida !== null && L[elegida]) {
       trazar(L[elegida]);
       ctx.fillStyle = T().relleno; ctx.fill('evenodd');
       ctx.strokeStyle = T().resalte; ctx.lineWidth = 2.6; ctx.stroke();
     }
     // nombres
-    if (capas.localidades) {
+    if (capas.localidades && tipo !== 'areas') {   // al editar áreas mandan sus etiquetas
       ctx.font = `600 ${fs}px ${FUENTE_UI}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       territorio.forEach((z, i) => {
         const sel = tipo === 'localidades' && i === elegida;
@@ -690,9 +767,13 @@ COMMIT;
         etiqueta(corto, x, y, T().etiFondo, T().etiTexto);
       });
     }
+    if (tipo === 'areas') {
+      ctx.font = `700 ${fs}px ${FUENTE_UI}`;
+      areas.forEach((a) => { const [x, y] = aPx(...puntoEtiqueta(a)); etiqueta(`${a.nombre} · ${pesos(a.tarifa)}${a.activa === false ? ' · inactiva' : ''}`, x, y, T().etiFondo, T().etiTexto, a.activa === false ? '#FF6B83' : '#B5DB2E'); });
+    }
     // edición
-    if (tipo === 'reparto' && modo === 'editar' && elegida !== null && zonas[elegida]) {
-      zonas[elegida].partes.forEach((ring) => ring.forEach((v, i) => {
+    if (editando()) {
+      editables()[elegida].partes.forEach((ring) => ring.forEach((v, i) => {
         const w = ring[(i + 1) % ring.length], [x, y] = aPx(v[0], v[1]), [mx, my] = aPx((v[0] + w[0]) / 2, (v[1] + w[1]) / 2);
         ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.5; ctx.fillStyle = '#1B1370';
         ctx.beginPath(); ctx.arc(mx, my, 3.5, 0, 7); ctx.fill(); ctx.stroke();
@@ -720,6 +801,7 @@ COMMIT;
   // ---------- Paneles ----------
   const nivelPill = (n) => `<span class="mz-nivel" data-nivel="${n.id}">${n.label}</span>`;
   const munTexto = (m) => (m === 'bogota' ? 'Bogotá D.C.' : `${MUNICIPIOS[m] || m}, Cundinamarca`);
+  const areaTexto = (id) => { const a = areaDe(id); return a ? `${esc(a.nombre)} · envío ${pesos(a.tarifa)}${a.activa === false ? ' · área inactiva' : ''}` : munTexto(id); };
   const tipoTexto = { localidad: 'Localidad', sector: 'Sector urbano', comuna: 'Comuna', rural: 'Zona rural' };
   const kpi = (tono, label, valor, pie, icono) => `<div class="kpi" data-tono="${tono}"><span class="kpi-label"><i class="kpi-ico">${icono}</i>${label}</span><span class="kpi-value">${valor}</span><span class="kpi-foot">${pie}</span></div>`;
   const ICO = {
@@ -779,8 +861,20 @@ COMMIT;
   }
   const fmtReps = (n) => `${n.toLocaleString('es-CO', { maximumFractionDigits: 2 })} repartidor${n === 1 ? '' : 'es'}`;
 
+  function pintarListaAreas(box) {
+    $('#mz-lista-titulo').textContent = 'Áreas de cobertura';
+    $('#mz-lista-sub').textContent = 'tarifa del envío';
+    box.innerHTML = areas.length ? areas.map((a, i) => {
+      const n = zonas.filter((z) => z.municipio === a.id).length, act = elegida === i;
+      return `<li><button type="button" class="mz-fila${act ? ' activa' : ''}" data-mz-area="${i}" aria-pressed="${act}">
+        <span class="mz-fila-top"><b><i class="mz-punto" style="--c:${a.activa === false ? '#FF6B83' : '#B5DB2E'}"></i>${esc(a.nombre)}</b>${a.activa === false ? '<span class="mz-nivel" data-nivel="caliente">Inactiva</span>' : ''}</span>
+        <span class="mz-fila-datos"><span>${pesos(a.tarifa)}</span><span>${n} zona${n === 1 ? '' : 's'}</span><span>${areaKm2(a).toFixed(0)} km²</span><span>${esc(a.departamento)}</span></span>
+      </button></li>`;
+    }).join('') : '<li class="mz-vacio">No hay áreas. Crea una con <b>+ Nueva área</b>.</li>';
+  }
   function pintarLista() {
     const box = $('#mz-lista');
+    if (tipo === 'areas') { pintarListaAreas(box); return; }
     const conZonas = riders().map((r) => ({ id: r.id, nombre: r.nombre, color: riderColor(r.id) }))
       .map((g) => ({ ...g, mias: zonas.map((z, i) => [z, i]).filter(([z]) => z.repartidores.includes(g.id)) }))
       .filter((g) => g.mias.length);
@@ -820,9 +914,48 @@ COMMIT;
     box.innerHTML = html;
   }
 
+  function pintarDetalleArea(box) {
+    if (modo === 'dibujar') {
+      box.innerHTML = `<header class="mz-det-cab"><div><small>Nueva área de cobertura</small><h3>Dibuja el área</h3></div>
+          <button type="button" class="mz-cerrar" data-mz-accion="cancelar-dibujo" aria-label="Cancelar">×</button></header>
+        <p class="mz-vacio">${dibujo.length ? `${dibujo.length} punto${dibujo.length === 1 ? '' : 's'} marcados.` : 'Toca el mapa para marcar el contorno: cada toque agrega una esquina.'} Para terminar toca el primer punto o pulsa <kbd>Enter</kbd>. Las áreas vecinas se recortan solas y, si quedan casi pegadas, se unen.</p>
+        <div class="mz-acciones"><button type="button" class="btn-ghost" data-mz-accion="deshacer-punto" ${dibujo.length ? '' : 'disabled'}>Quitar último</button><button type="button" class="mz-btn-lima" data-mz-accion="cerrar-dibujo" ${dibujo.length > 2 ? '' : 'disabled'}>Crear área</button></div>`;
+      return;
+    }
+    const a = areas[elegida];
+    if (!a) {
+      box.innerHTML = `<p class="mz-vacio">${modo === 'editar' ? 'Toca un área para editarla. Arrastra un vértice para moverlo (los compartidos con áreas vecinas se mueven juntos; con <kbd>Alt</kbd> solo ese), arrastra un punto medio para agregar uno y haz doble clic en un vértice para borrarlo.' : 'Toca un área para ver su detalle.'}</p>`;
+      return;
+    }
+    const suyas = zonas.filter((z) => z.municipio === a.id);
+    if (modo === 'editar') {
+      box.innerHTML = `<header class="mz-det-cab"><div><small>Editando área · <code>${esc(a.id)}</code></small><h3>${esc(a.nombre)}</h3></div>
+          <button type="button" class="mz-cerrar" data-mz-accion="cerrar" aria-label="Cerrar">×</button></header>
+        <p class="mz-vacio">Arrastra los puntos blancos para mover el límite, o los pequeños para agregar uno. Doble clic en un punto lo quita. Las áreas vecinas se adaptan solas.</p>
+        <form class="mz-form" data-mz-form="area">
+          <label class="ancho"><span>Nombre</span><input name="nombre" value="${esc(a.nombre)}" required maxlength="40"></label>
+          <label class="ancho"><span>Departamento</span><input name="departamento" value="${esc(a.departamento)}" required maxlength="40"></label>
+          <label class="ancho"><span>Tarifa del envío (pesos)</span><input name="tarifa" type="number" min="0" step="500" value="${Number(a.tarifa) || 0}"></label>
+          <label class="ancho mz-check"><input type="checkbox" name="activa" ${a.activa === false ? '' : 'checked'}><span>Activa: hay cobertura y se reciben pedidos</span></label>
+        </form>
+        <div class="mz-acciones"><button type="button" class="btn-ghost danger" data-mz-accion="borrar-area">Eliminar área</button></div>`;
+      return;
+    }
+    box.innerHTML = `
+      <header class="mz-det-cab"><div><small>Área de cobertura · ${esc(a.departamento)}</small><h3>${esc(a.nombre)}</h3></div>${a.activa === false ? '<span class="mz-nivel" data-nivel="caliente">Inactiva</span>' : ''}
+        <button type="button" class="mz-cerrar" data-mz-accion="cerrar" aria-label="Cerrar detalle">×</button></header>
+      <dl class="mz-det-datos">
+        <div data-tono="lima"><dt>Tarifa</dt><dd>${pesos(a.tarifa)}</dd></div><div data-tono="ambar"><dt>Zonas</dt><dd>${suyas.length}</dd></div><div data-tono="lavanda"><dt>Área</dt><dd>${areaKm2(a).toFixed(0)}<small> km²</small></dd></div>
+      </dl>
+      <p class="mz-sub-titulo">Zonas de reparto en esta área</p>
+      <p class="mz-locs">${suyas.length ? suyas.map((z) => esc(z.nombre)).join(' · ') : '—'}</p>
+      <p class="mz-fuente">Código en la base: <code>${esc(a.id)}</code></p>
+      <div class="mz-acciones"><button type="button" class="btn-ghost" data-mz-accion="editar-esta">Editar área</button></div>`;
+  }
   function pintarDetalle() {
     const box = $('#mz-detalle');
     $('#view-mapa').dataset.detalle = modo === 'dibujar' || (elegida !== null && lista()[elegida]) ? 'si' : 'no';
+    if (tipo === 'areas') { pintarDetalleArea(box); return; }
     if (modo === 'dibujar') {
       const listo = repNuevo && dibujo.length > 2;
       box.innerHTML = `<header class="mz-det-cab"><div><small>Nueva zona de reparto</small><h3>${repNuevo ? 'Dibuja la zona' : '¿Para qué repartidor?'}</h3></div>
@@ -899,7 +1032,7 @@ COMMIT;
           return `<p class="mz-consejo${carga > cap ? ' alerta' : ''}"><b>${esc(riderNombre(id).split(' ')[0])}</b>: ${fmt(carga)} pedidos ${textoPeriodo()} en ${suyas.length} zona${suyas.length > 1 ? 's' : ''}${carga > cap ? ` · supera su capacidad (${fmt(cap)})` : ''}.</p>`;
         }).join('');
     box.innerHTML = `
-      <header class="mz-det-cab"><div><small>Zona de reparto · ${munTexto(z.municipio)}</small><h3>${esc(z.nombre)}</h3></div>
+      <header class="mz-det-cab"><div><small>Zona de reparto · ${areaTexto(z.municipio)}</small><h3>${esc(z.nombre)}</h3></div>
         <button type="button" class="mz-cerrar" data-mz-accion="cerrar" aria-label="Cerrar detalle">×</button></header>
       <p class="mz-res-reps">${z.repartidores.length ? z.repartidores.map((id) => `<span class="mz-chip-rep" style="--c:${riderColor(id)}">${esc(riderNombre(id))}</span>`).join('') : '<i class="mz-sin">Sin repartidor asignado</i>'}</p>
       <dl class="mz-det-datos">
@@ -915,7 +1048,7 @@ COMMIT;
   let generarPendiente = 0;
   function huboCambio() { cacheCruce.clear(); cacheReps.clear(); pintarResumen(); pintarLista(); clearTimeout(generarPendiente); generarPendiente = setTimeout(arrancar, 50); }
   function cambiarTipo(t) {
-    tipo = t; elegida = null; encima = null;
+    tipo = t; elegida = null; encima = null; dibujo = []; repNuevo = null;
 
     cambiarModo(modo);
     pintarPaneles(); arrancar();
@@ -926,6 +1059,8 @@ COMMIT;
     if (m !== 'probar') prueba = null;
     $$('#mz-modo button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mzModo === m));
     const v = $('#view-mapa'); v.dataset.modo = m; v.dataset.tipo = tipo;
+    $$('#view-mapa [data-mz-tipo]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.mzTipo === 'areas') === (tipo === 'areas'))));
+    const nb = $('#view-mapa .mz-nueva'); if (nb) nb.textContent = tipo === 'areas' ? '+ Nueva área' : '+ Nueva zona';
     pintarDetalle();
   }
   function aviso(msg, t = 'ok') {
@@ -937,14 +1072,15 @@ COMMIT;
   // ---------- Interacción ----------
   const posEvento = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   function objetoEn(lon, lat, soloZonas) {
+    if (tipo === 'areas') { for (let i = areas.length - 1; i >= 0; i--) if (dentroZona(lon, lat, areas[i])) return { t: 'areas', i }; return null; }
     for (let i = zonas.length - 1; i >= 0; i--) if (dentroZona(lon, lat, zonas[i])) return { t: 'reparto', i };
     if (!soloZonas && capas.localidades && enCobertura([lon, lat])) for (let i = territorio.length - 1; i >= 0; i--) if (dentroZona(lon, lat, territorio[i])) return { t: 'localidades', i };
     return null;
   }
   const mismo = (a, b) => Math.abs(a[0] - b[0]) < 1e-5 && Math.abs(a[1] - b[1]) < 1e-5;
-  function gemelos(v) { const out = []; zonas.forEach((z) => z.partes.forEach((r) => r.forEach((w) => { if (w !== v && mismo(w, v)) out.push(w); }))); return out; }
+  function gemelos(v) { const out = []; editables().forEach((z) => z.partes.forEach((r) => r.forEach((w) => { if (w !== v && mismo(w, v)) out.push(w); }))); return out; }
   function partirBorde(a, b, medio) {
-    zonas.forEach((z, zi) => z.partes.forEach((ring) => {
+    editables().forEach((z, zi) => z.partes.forEach((ring) => {
       if (zi === elegida && ring.includes(a) && ring.includes(b)) return;
       for (let i = 0; i < ring.length; i++) {
         const p = ring[i], q = ring[(i + 1) % ring.length];
@@ -953,8 +1089,8 @@ COMMIT;
     }));
   }
   function handleEn(x, y) {
-    if (tipo !== 'reparto' || modo !== 'editar' || elegida === null || !zonas[elegida]) return null;
-    const z = zonas[elegida];
+    if (!editando()) return null;
+    const z = editables()[elegida];
     for (let pi = 0; pi < z.partes.length; pi++) {
       const ring = z.partes[pi];
       for (let vi = 0; vi < ring.length; vi++) { const [px, py] = aPx(...ring[vi]); if (Math.hypot(px - x, py - y) < 9) return { tipo: 'v', pi, vi }; }
@@ -972,7 +1108,7 @@ COMMIT;
       canvas.setPointerCapture(e.pointerId);
       const h = handleEn(x, y);
       if (h) {
-        const ring = zonas[elegida].partes[h.pi];
+        const ring = editables()[elegida].partes[h.pi];
         if (h.tipo === 'm') {
           const a = ring[h.vi], b = ring[(h.vi + 1) % ring.length], medio = [r6((a[0] + b[0]) / 2), r6((a[1] + b[1]) / 2)];
           if (!e.altKey) partirBorde(a, b, medio);
@@ -1006,8 +1142,8 @@ COMMIT;
       canvas.style.cursor = h ? (h.tipo === 'v' ? 'grab' : 'copy') : modo === 'dibujar' || modo === 'probar' ? 'crosshair' : encima !== null ? 'pointer' : 'default';
       const tip = $('#mz-tip');
       if (encima !== null && modo === 'ver') {
-        const z = (encima.t === 'localidades' ? territorio : zonas)[encima.i];
-        const linea = encima.t === 'localidades' ? `${fmt(statsLocalidad(z).pedidos)} pedidos · ${esc(tipoTexto[z.tipo] || '')}` : (z.repartidores.length ? z.repartidores.map((id) => esc(riderNombre(id))).join(', ') : 'Sin repartidor');
+        const z = listaDe(encima.t)[encima.i];
+        const linea = encima.t === 'areas' ? `Envío ${pesos(z.tarifa)}${z.activa === false ? ' · inactiva' : ''}` : encima.t === 'localidades' ? `${fmt(statsLocalidad(z).pedidos)} pedidos · ${esc(tipoTexto[z.tipo] || '')}` : (z.repartidores.length ? z.repartidores.map((id) => esc(riderNombre(id))).join(', ') : 'Sin repartidor');
         tip.innerHTML = `<b>${esc(z.nombre)}</b><span>${linea}</span>`;
         tip.hidden = false;
         tip.style.transform = `translate(${Math.min(x + 14, W - 220)}px, ${Math.min(y + 14, H - 50)}px)`;
@@ -1017,8 +1153,8 @@ COMMIT;
       const [x, y] = posEvento(e);
       if (arrastre) {
         arrastre = null;
-        const z = zonas[elegida];
-        if (z) { pegarVecinas(z); const q = recortarVecinas(z); elegida = zonas.indexOf(z); if (q.length) aviso(`Se eliminaron zonas que quedaron cubiertas: ${q.map((x) => esc(x.nombre)).join(', ')}.`); }
+        const z = editables()[elegida];
+        if (z) { pegarVecinas(z); const q = recortarVecinas(z); elegida = editables().indexOf(z); if (q.length) aviso(`Se eliminaron zonas que quedaron cubiertas: ${q.map((x) => esc(x.nombre)).join(', ')}.`); }
         guardar(); pintarDetalle(); return;
       }
       if (paneo && !paneo.movido) clic(x, y);
@@ -1037,7 +1173,7 @@ COMMIT;
   function clic(x, y) {
     const [lon, lat] = aGeo(x, y);
     if (modo === 'dibujar') {
-      if (!repNuevo) { aviso('Primero elige el repartidor de la zona.', 'error'); return; }
+      if (tipo !== 'areas' && !repNuevo) { aviso('Primero elige el repartidor de la zona.', 'error'); return; }
       if (dibujo.length > 2) { const [fx, fy] = aPx(...dibujo[0]); if (Math.hypot(fx - x, fy - y) < 10) { cerrarDibujo(); return; } }
       const iman = imanVertice(x, y) || imanBorde(x, y);
       dibujo.push(iman ? [...iman] : [r6(lon), r6(lat)]);
@@ -1093,21 +1229,35 @@ COMMIT;
     animarA(nz, W / 2 - cx * nz, H / 2 - cy * nz);
   }
   function borrarVertice(pi, vi) {
-    const ring = zonas[elegida].partes[pi];
+    const ring = editables()[elegida].partes[pi];
     if (ring.length <= 3) { aviso('Un polígono necesita al menos 3 vértices.', 'error'); return; }
     const v = ring[vi];
-    zonas.forEach((z) => z.partes.forEach((r) => { if (r !== ring && r.length > 3) { const k = r.findIndex((w) => mismo(w, v)); if (k >= 0) r.splice(k, 1); } }));
+    editables().forEach((z) => z.partes.forEach((r) => { if (r !== ring && r.length > 3) { const k = r.findIndex((w) => mismo(w, v)); if (k >= 0) r.splice(k, 1); } }));
     ring.splice(vi, 1); guardar(); pintarDetalle();
   }
+  function cerrarArea() {
+    if (dibujo.length < 3) { aviso('Marca al menos 3 puntos para crear el área.', 'error'); return; }
+    if (autoCruce(dibujo)) { aviso('El contorno se cruza consigo mismo. Quita el último punto y vuelve a marcarlo.', 'error'); return; }
+    let n = areas.length + 1;
+    while (areas.some((a) => a.id === `area-${n}`)) n++;
+    const nueva = { id: `area-${n}`, nombre: `Área ${n}`, departamento: 'Cundinamarca', tarifa: TARIFA_BASE, activa: true, partes: [dibujo.map((q) => [...q])] };
+    areas.push(nueva);
+    pegarVecinas(nueva); recortarVecinas(nueva);
+    dibujo = [];
+    elegida = areas.indexOf(nueva);
+    cambiarModo('editar'); guardar(); pintarDetalle(); arrancar();
+    aviso('Área creada. Ponle nombre, departamento y tarifa; el código (<code>' + esc(nueva.id) + '</code>) es el que usan las zonas.');
+  }
   function cerrarDibujo() {
+    if (tipo === 'areas') { cerrarArea(); return; }
     if (!repNuevo) { aviso('Primero elige el repartidor de la zona.', 'error'); return; }
     if (dibujo.length < 3) { aviso('Marca al menos 3 puntos para crear la zona.', 'error'); return; }
     if (autoCruce(dibujo)) { aviso('El contorno se cruza consigo mismo. Quita el último punto y vuelve a marcarlo.', 'error'); return; }
     let n = zonas.length + 1;
     while (zonas.some((z) => z.id === `zona-${n}` || z.nombre === `Zona ${n}`)) n++;
     const [lo, la] = centroide(dibujo);
-    const mun = Object.entries(COBERTURA).find(([, pol]) => dentroAnillo(lo, la, pol.map(([y, x]) => [x, y])));
-    const nueva = { id: `zona-${n}`, nombre: `Zona ${n}`, municipio: mun ? mun[0] : 'bogota', repartidores: [repNuevo], capacidad: PEDIDOS_POR_REPARTIDOR, prioridad: 0, partes: [dibujo.map((q) => [...q])] };
+    const mun = areas.find((a) => dentroZona(lo, la, a)) || areas[0];
+    const nueva = { id: `zona-${n}`, nombre: `Zona ${n}`, municipio: mun ? mun.id : 'bogota', repartidores: [repNuevo], capacidad: PEDIDOS_POR_REPARTIDOR, prioridad: 0, partes: [dibujo.map((q) => [...q])] };
     zonas.push(nueva);
     const pegada = pegarVecinas(nueva);
     const quitadas = recortarVecinas(nueva);
@@ -1143,11 +1293,18 @@ COMMIT;
       const per = e.target.closest('[data-periodo]');
       if (per) { periodo = per.dataset.periodo; $$('#mz-periodo button').forEach((b) => b.setAttribute('aria-pressed', b === per)); pintarPaneles(); return; }
       const m = e.target.closest('[data-mz-modo]');
-      if (m) { if (m.dataset.mzModo !== 'ver' && tipo !== 'reparto') { tipo = 'reparto'; elegida = null; } cambiarModo(m.dataset.mzModo); pintarLista(); arrancar(); return; }
+      if (m) { if (m.dataset.mzModo !== 'ver' && tipo !== 'reparto' && tipo !== 'areas') { tipo = 'reparto'; elegida = null; } cambiarModo(m.dataset.mzModo); pintarLista(); arrancar(); return; }
       const filaLoc = e.target.closest('[data-mz-loc]');
       if (filaLoc) {
         const i = Number(filaLoc.dataset.mzLoc);
         if (tipo === 'localidades' && elegida === i) elegida = null; else { tipo = 'localidades'; elegida = i; encuadrar(territorio[i]); }
+        pintarLista(); pintarDetalle(); arrancar(); return;
+      }
+      const filaA = e.target.closest('[data-mz-area]');
+      if (filaA) {
+        const i = Number(filaA.dataset.mzArea);
+        elegida = elegida === i && modo === 'ver' ? null : i;
+        if (elegida !== null) encuadrar(areas[elegida]);
         pintarLista(); pintarDetalle(); arrancar(); return;
       }
       const fila = e.target.closest('[data-mz-zona]');
@@ -1166,7 +1323,13 @@ COMMIT;
       if (acc !== 'menu') cerrarMenu();
       if (acc === 'menu') { const mm = $('#mz-menu'); mm.hidden = !mm.hidden; b.setAttribute('aria-expanded', String(!mm.hidden)); }
       else if (acc === 'cerrar') { elegida = null; pintarLista(); pintarDetalle(); }
-      else if (acc === 'editar-esta') { cambiarModo('editar'); if (elegida !== null) encuadrar(zonas[elegida]); }
+      else if (acc === 'editar-esta') { cambiarModo('editar'); if (elegida !== null) encuadrar(lista()[elegida]); }
+      else if (acc === 'borrar-area') {
+        const a = areas[elegida], n = zonas.filter((z) => z.municipio === a.id).length;
+        if (n) { aviso(`El área <b>${esc(a.nombre)}</b> tiene ${n} zona${n > 1 ? 's' : ''} de reparto. Muévelas o elimínalas antes de borrar el área, o márcala como inactiva.`, 'error'); return; }
+        if (!confirm(`¿Eliminar el área "${a.nombre}"? Puedes recuperarla importando un GeoJSON guardado.`)) return;
+        areas.splice(elegida, 1); elegida = null; guardar(); pintarDetalle(); arrancar();
+      }
       else if (acc === 'borrar-vertice') { const [pi, vi] = b.dataset.v.split(',').map(Number); borrarVertice(pi, vi); }
       else if (acc === 'borrar-zona') { if (!confirm(`¿Eliminar la zona "${zonas[elegida].nombre}"? Puedes recuperarla importando un GeoJSON guardado.`)) return; zonas.splice(elegida, 1); elegida = null; guardar(); pintarDetalle(); }
       else if (acc === 'deshacer-punto') { dibujo.pop(); pintarDetalle(); arrancar(); }
@@ -1177,8 +1340,11 @@ COMMIT;
       else if (acc === 'encuadrar') { animarA(1, 0, 0); }
       else if (acc === 'exportar') { descargar('zonas-reparto-loentrego.geojson', JSON.stringify(aGeoJSON(), null, 2), 'application/geo+json'); aviso(`Zonas de reparto descargadas (${zonas.length}) · GeoJSON WGS84.`); }
       else if (acc === 'exportar-localidades') { descargar('localidades-loentrego.geojson', JSON.stringify(territorioGeoJSON(), null, 2), 'application/geo+json'); aviso(`Localidades descargadas (${territorio.length}) · GeoJSON WGS84.`); }
+      else if (acc === 'exportar-areas') { descargar('areas-loentrego.geojson', JSON.stringify(areasGeoJSON(), null, 2), 'application/geo+json'); aviso(`Áreas descargadas (${areas.length}) · GeoJSON WGS84.`); }
+      else if (acc === 'sql-areas') { descargar('areas-loentrego.sql', aSQLAreas(), 'application/sql'); aviso('SQL de las áreas descargado. Cárgalo antes que el de las zonas.'); }
+      else if (acc === 'importar-areas') { importarA = 'areas'; $('#mz-archivo').click(); }
       else if (acc === 'sql') { descargar('zonas-loentrego.sql', aSQL(), 'application/sql'); aviso('SQL para PostGIS descargado: las zonas listas para cargar en la tabla <code>zonas</code> de la base.'); }
-      else if (acc === 'importar') $('#mz-archivo').click();
+      else if (acc === 'importar') { importarA = 'zonas'; $('#mz-archivo').click(); }
       else if (acc === 'validar') informeValidacion();
       else if (acc === 'restablecer') { if (!confirm('¿Volver a las zonas de reparto iniciales? Se perderán los cambios que no hayas exportado.')) return; zonas = zonasIniciales(); elegida = null; guardar(); pintarDetalle(); aviso('Zonas de reparto iniciales restablecidas.'); }
     });
@@ -1190,6 +1356,18 @@ COMMIT;
       if (f.dataset.mzForm === 'probar') { const [a, b] = String(f.coord.value).split(/[,;\s]+/).filter(Boolean).map(Number); probar(a, b); }
     });
     vista.addEventListener('change', (e) => {
+      const fa = e.target.closest('[data-mz-form="area"]');
+      if (fa && elegida !== null && tipo === 'areas') {
+        const a = areas[elegida];
+        a.nombre = fa.nombre.value.trim() || a.nombre;
+        a.departamento = fa.departamento.value.trim() || a.departamento;
+        a.tarifa = Math.max(0, Math.round(Number(fa.tarifa.value) || 0));
+        fa.tarifa.value = a.tarifa;
+        a.activa = fa.activa.checked;
+        guardar(); arrancar();
+        $('.mz-det-cab h3').textContent = a.nombre;
+        return;
+      }
       const f = e.target.closest('[data-mz-form="zona"]');
       if (f && elegida !== null && tipo === 'reparto') {
         const z = zonas[elegida];
@@ -1205,8 +1383,8 @@ COMMIT;
       if (v && elegida !== null) {
         const [pi, vi, k] = v.dataset.mzVert.split(',').map(Number), n = Number(String(v.value).replace(',', '.'));
         const ok = isFinite(n) && (k === 1 ? Math.abs(n) <= 90 : Math.abs(n) <= 180);
-        if (!ok) { v.value = zonas[elegida].partes[pi][vi][k]; aviso('Coordenada no válida. Usa grados decimales, por ejemplo 4.6486 y -74.0628.', 'error'); return; }
-        const v0 = zonas[elegida].partes[pi][vi];
+        if (!ok) { v.value = editables()[elegida].partes[pi][vi][k]; aviso('Coordenada no válida. Usa grados decimales, por ejemplo 4.6486 y -74.0628.', 'error'); return; }
+        const v0 = editables()[elegida].partes[pi][vi];
         for (const w of [v0, ...gemelos(v0)]) w[k] = r6(n);
         guardar(); arrancar();
       }
@@ -1216,6 +1394,15 @@ COMMIT;
       e.target.value = '';
       if (!archivo) return;
       try {
+        if (importarA === 'areas') {
+          const nuevas = areasDeGeoJSON(JSON.parse(await archivo.text()));
+          if (!confirm(`El archivo tiene ${nuevas.length} área${nuevas.length > 1 ? 's' : ''}. ¿Reemplazar las ${areas.length} actuales?`)) return;
+          areas = nuevas; elegida = null; tipo = 'areas';
+          const sin = zonas.filter((z) => !areaDe(z.municipio)).length;
+          cambiarModo('ver'); guardar(); pintarPaneles(); arrancar();
+          aviso(`Importadas ${nuevas.length} áreas.${sin ? `<br>${sin} zona${sin > 1 ? 's' : ''} apunta${sin > 1 ? 'n' : ''} a un área que ya no existe.` : ''}`, sin ? 'error' : 'ok');
+          return;
+        }
         const { zonas: nuevas, avisos } = deGeoJSON(JSON.parse(await archivo.text()));
         if (!confirm(`El archivo tiene ${nuevas.length} zona${nuevas.length > 1 ? 's' : ''} de reparto. ¿Reemplazar las ${zonas.length} actuales?`)) return;
         zonas = nuevas; elegida = null; zoom = 1; panX = 0; panY = 0; callesSucias = true;
@@ -1249,15 +1436,16 @@ COMMIT;
   }
 
   // ---------- Montaje ----------
-  let montado = false, raf = 0;
+  let montado = false, raf = 0, importarA = 'zonas';
   function bucle(now) { raf = 0; if (!canvas.isConnected || canvas.offsetParent === null || document.hidden) return; const animando = pasoAnim(now || performance.now()); cuadro(); if (arrastre || paneo || animando) raf = requestAnimationFrame(bucle); }
   function arrancar() { if (canvas && !raf) raf = requestAnimationFrame(bucle); }   // se dibuja solo cuando algo cambia
 
-  function montar() {
+  function montar(opc = {}) {
+    if (opc.areas) puedeAreas = true;   // panel de sistema: también edita las áreas
     if (!montado) {
       montado = true;
       canvas = $('#mz-mapa'); ctx = canvas.getContext('2d');
-      cargar();
+      cargar(); cargarAreas();
       enlazarMapa(); enlazarHerramientas();
       new ResizeObserver(() => { if (canvas.offsetParent !== null) { medir(); arrancar(); } }).observe(canvas);
       document.addEventListener('visibilitychange', arrancar);
@@ -1270,12 +1458,15 @@ COMMIT;
       fetch('../Scripts/bogota-calles.txt?v=1').then((r) => (r.ok ? r.text() : Promise.reject()))
         .then((t) => { calles = leerCalles(t); callesSucias = true; arrancar(); })
         .catch(() => { /* sin calles */ });
-      window.addEventListener('storage', (e) => { if (e.key === CLAVE) { cargar(); elegida = null; huboCambio(); pintarDetalle(); } });
+      window.addEventListener('storage', (e) => {
+        if (e.key === CLAVE) { cargar(); elegida = null; huboCambio(); pintarDetalle(); }
+        if (e.key === CLAVE_AREAS) { cargarAreas(); if (tipo === 'areas') elegida = null; huboCambio(); pintarDetalle(); arrancar(); }
+      });
     }
     tipo = 'reparto'; cambiarModo(modo); pintarPaneles(); arrancar();
     requestAnimationFrame(() => { medir(); arrancar(); });
   }
 
   // API para el equipo técnico / backend (no aparece en la interfaz)
-  window.LEMapa = { montar, zonasGeoJSON: () => aGeoJSON(), localidadesGeoJSON: () => territorioGeoJSON(), asignar, sql: () => aSQL() };
+  window.LEMapa = { montar, zonasGeoJSON: () => aGeoJSON(), areasGeoJSON: () => areasGeoJSON(), localidadesGeoJSON: () => territorioGeoJSON(), asignar, sql: () => aSQL(), sqlAreas: () => aSQLAreas() };
 })();
