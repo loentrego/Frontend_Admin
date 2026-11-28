@@ -1307,3 +1307,24 @@ body[data-vista="mapa"] .topbar h1 { font-size: 1.375rem; }
   .liq-fila > [data-l] { display: flex; flex-direction: column; }
   .liq-fila > [data-l]::before { margin-bottom: 1px; }
 }
+
+/* Liquidación: flecha para ver los pedidos de cada comercio o repartidor */
+.liq-flecha { display: grid; place-items: center; width: 26px; height: 26px; flex-shrink: 0; border-radius: 8px; color: var(--muted); }
+.liq-flecha:hover { background: var(--bg-panel-alt); color: var(--text-strong); }
+.liq-flecha svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s var(--ease); }
+.liq-flecha[aria-expanded="true"] svg { transform: rotate(90deg); }
+.liq-quien .liq-curso { width: auto; padding: 1px 8px; border-radius: 999px; background: var(--move-bg); color: var(--move); font-weight: 600; }
+.liq-peds { list-style: none; display: flex; flex-direction: column; gap: 4px; margin: -.2rem 0 .6rem 36px; padding: .5rem .75rem; border-radius: var(--r-md); background: var(--bg-panel-alt); }
+.liq-peds li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: .75rem; padding: .35rem 0; border-bottom: 1px solid var(--border); font-size: .8125rem; }
+.liq-peds li:last-child { border-bottom: 0; }
+.liq-peds .row-code { padding: 3px 8px; font-size: .7rem; }
+.liq-ped-main { display: flex; flex-direction: column; min-width: 0; }
+.liq-ped-main b { font-weight: 600; color: var(--text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.liq-ped-main small, .liq-ped-num small { font-size: .74rem; color: var(--muted); }
+.liq-ped-num { text-align: right; font-weight: 600; color: var(--text-strong); white-space: nowrap; }
+.btn-sm:disabled { opacity: .45; cursor: not-allowed; }
+@media (max-width: 760px) {
+  .liq-peds { margin-left: 0; }
+  .liq-peds li { grid-template-columns: auto minmax(0, 1fr); }
+  .liq-peds .pill, .liq-ped-num { grid-column: 2; justify-self: start; text-align: left; }
+}

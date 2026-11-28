@@ -641,24 +641,27 @@
     const box = $('#liq');
 
     if (liqTab === 'comercios') {
-      $('#liq-txt').textContent = 'Lo que se le entrega a cada comercio: lo cobrado contraentrega menos sus envíos.';
+      $('#liq-txt').textContent = 'Lo que se le entrega a cada comercio: lo cobrado contraentrega menos sus envíos. Con pedidos en curso no se puede liquidar.';
       const yaLiq = new Set(d.comercios.flatMap((l) => l.pedidos));
       const pend = COMERCIOS.map((c) => {
-        const ps = entregados.filter((o) => comercioDe(o) === c.nombre && !yaLiq.has(o.id));
-        const recaudo = ps.reduce((s, o) => s + (o.cobro || 0), 0), tarifas = ps.reduce((s, o) => s + tarifaDe(o), 0);
-        return { c, ps, recaudo, tarifas, neto: recaudo - tarifas };
-      }).filter((x) => x.ps.length);
+        const mios = all.filter((o) => comercioDe(o) === c.nombre && !yaLiq.has(o.id));
+        const ps = mios.filter((o) => o.estado === 'entregado');
+        const curso = mios.filter((o) => !FINALES.includes(o.estado));
+        const recaudo = ps.reduce((t, o) => t + (o.cobro || 0), 0), tarifas = ps.reduce((t, o) => t + tarifaDe(o), 0);
+        return { c, ps, curso, recaudo, tarifas, neto: recaudo - tarifas };
+      }).filter((x) => x.ps.length || x.curso.length);
       box.innerHTML = `
         <article class="card">
-          <header class="card-head"><h2>Pendiente por liquidar</h2><small class="liq-nota">Pedidos entregados que aún no entran en una liquidación</small></header>
+          <header class="card-head"><h2>Pendiente por liquidar</h2><small class="liq-nota">Pedidos que aún no entran en una liquidación</small></header>
           ${pend.length ? `<div class="liq-tabla" role="table">
-            <div class="liq-fila liq-th" role="row"><span>Comercio</span><span>Pedidos</span><span>Cobrado</span><span>Envíos</span><span>A entregar</span><span></span></div>
-            ${pend.map((x) => `<div class="liq-fila" role="row">
-              <span class="liq-quien"><b>${esc(x.c.nombre)}</b><small>${x.ps.map((o) => o.codigo).join(' · ')}</small></span>
-              <span data-l="Pedidos · ">${x.ps.length}</span><span data-l="Cobrado · ">${money(x.recaudo)}</span><span class="liq-menos" data-l="Envíos · ">−${money(x.tarifas)}</span>
+            <div class="liq-fila liq-th" role="row"><span>Comercio</span><span>Entregados</span><span>Cobrado</span><span>Envíos</span><span>A entregar</span><span></span></div>
+            ${pend.map((x) => { const k = 'c:' + x.c.nombre, abierto = liqAbiertos.has(k); return `<div class="liq-fila" role="row">
+              <span class="liq-quien">${flecha(k, abierto, x.c.nombre)}<b>${esc(x.c.nombre)}</b>${x.curso.length ? `<small class="liq-curso">${x.curso.length} en curso</small>` : ''}</span>
+              <span data-l="Entregados · ">${x.ps.length}</span><span data-l="Cobrado · ">${money(x.recaudo)}</span><span class="liq-menos" data-l="Envíos · ">${x.tarifas ? '−' + money(x.tarifas) : money(0)}</span>
               <span class="liq-neto${x.neto < 0 ? ' debe' : ''}" data-l="A entregar · ">${x.neto < 0 ? `Debe ${money(-x.neto)}` : money(x.neto)}</span>
-              <span><button type="button" class="btn-sm" data-action="liq-comercio" data-nombre="${esc(x.c.nombre)}">Liquidar</button></span>
-            </div>`).join('')}</div>`
+              <span>${botonLiquidar('liq-comercio', `data-nombre="${esc(x.c.nombre)}"`, x.curso.length, x.ps.length)}</span>
+            </div>
+            ${abierto ? detallePedidos([...x.ps, ...x.curso], (o) => `<span class="liq-ped-num">${o.estado === 'entregado' ? `${money(o.cobro || 0)} <small>− ${money(tarifaDe(o))}</small>` : '<small>aún no se cobra</small>'}</span>`, (o) => `Repartidor: ${rider(riderOf(o)).nombre}`) : ''}`; }).join('')}</div>`
             : '<div class="empty"><span class="isotipo"></span><p>No hay nada pendiente por liquidar.</p></div>'}
         </article>
         ${historialLiq(d.comercios, 'comercio', (l) => `${l.pedidos.length} pedido${l.pedidos.length === 1 ? '' : 's'} · cobrado ${money(l.recaudo)} · envíos −${money(l.tarifas)}`, (l) => (l.neto < 0 ? `Debe ${money(-l.neto)}` : money(l.neto)))}`;
@@ -666,7 +669,7 @@
     }
 
     // Repartidores: pedidos, efectivo cobrado y su pago; lo que debe entregar es la diferencia
-    $('#liq-txt').textContent = `A cada repartidor se le pagan ${money(PAGO_ENTREGA)} por pedido entregado y ${money(PAGO_RECOGIDA)} por pedido que recogió y no pudo entregar.`;
+    $('#liq-txt').textContent = `A cada repartidor se le pagan ${money(PAGO_ENTREGA)} por pedido entregado y ${money(PAGO_RECOGIDA)} por pedido que recogió y no pudo entregar. Con pedidos en curso no se puede liquidar.`;
     const yaLiq = new Set(d.repartidores.flatMap((x) => x.pedidos));
     const filas = RIDERS.map((r) => {
       const mios = all.filter((o) => riderOf(o) === r.id && !yaLiq.has(o.id));
@@ -675,29 +678,42 @@
       const curso = mios.filter((o) => !FINALES.includes(o.estado)).length;
       const cobrado = ent.reduce((t, o) => t + (o.cobro || 0), 0);
       const pago = ent.length * PAGO_ENTREGA + rec.length * PAGO_RECOGIDA;
-      return { r, ent, rec, curso, cerrados: [...ent, ...rec, ...mios.filter((o) => o.estado === 'no_entregado' && !rec.includes(o))], cobrado, pago, neto: cobrado - pago };
-    }).filter((x) => x.cerrados.length);   // los que solo tienen pedidos en curso aún no se liquidan
+      const enCurso = mios.filter((o) => !FINALES.includes(o.estado));
+      return { r, ent, rec, curso, enCurso, cerrados: [...ent, ...rec, ...mios.filter((o) => o.estado === 'no_entregado' && !rec.includes(o))], cobrado, pago, neto: cobrado - pago };
+    }).filter((x) => x.cerrados.length || x.curso);
     box.innerHTML = `
       <article class="card">
         <header class="card-head"><h2>Pendiente por liquidar</h2><small class="liq-nota">Pedidos cerrados que aún no entran en una liquidación</small></header>
         ${filas.length ? `<div class="liq-tabla" role="table">
           <div class="liq-fila liq-th rep" role="row"><span>Repartidor</span><span>Pedidos</span><span>Cobró</span><span>Su pago</span><span>Debe entregar</span><span>Entregó</span><span></span></div>
-          ${filas.map((x) => `<div class="liq-fila rep" role="row" data-neto="${x.neto}">
-            <span class="liq-quien"><span class="avatar rep" ${riderStyle(x.r.id)}>${initials(x.r.nombre)}</span><b>${esc(x.r.nombre)}</b>
-              <small>${x.ent.length} entregado${x.ent.length === 1 ? '' : 's'} · ${x.rec.length} recogido${x.rec.length === 1 ? '' : 's'} sin entregar${x.curso ? ` · ${x.curso} en curso (aún no se liquidan)` : ''}</small></span>
+          ${filas.map((x) => { const k = 'r:' + x.r.id, abierto = liqAbiertos.has(k); return `<div class="liq-fila rep" role="row" data-neto="${x.neto}">
+            <span class="liq-quien">${flecha(k, abierto, x.r.nombre)}<span class="avatar rep" ${riderStyle(x.r.id)}>${initials(x.r.nombre)}</span><b>${esc(x.r.nombre)}</b>
+              <small>${x.ent.length} entregado${x.ent.length === 1 ? '' : 's'} · ${x.rec.length} recogido${x.rec.length === 1 ? '' : 's'} sin entregar</small>${x.curso ? `<small class="liq-curso">${x.curso} en curso</small>` : ''}</span>
             <span data-l="Pedidos · ">${x.cerrados.length}</span>
             <span data-l="Cobró · ">${money(x.cobrado)}</span>
             <span class="liq-menos" data-l="Su pago · " title="${x.ent.length} × ${money(PAGO_ENTREGA)} + ${x.rec.length} × ${money(PAGO_RECOGIDA)}">−${money(x.pago)}</span>
             <span class="liq-neto${x.neto < 0 ? ' debe' : ''}" data-l="Debe entregar · ">${x.neto < 0 ? `Se le pagan ${money(-x.neto)}` : money(x.neto)}</span>
             <span class="liq-entrego">${x.neto > 0 ? `<input class="input liq-recibido" type="text" inputmode="numeric" placeholder="${x.neto}" aria-label="Efectivo que entregó ${esc(x.r.nombre)}"><small class="liq-dif" data-dif></small>` : '<small class="liq-nota">—</small>'}</span>
-            <span>${x.cerrados.length ? `<button type="button" class="btn-sm" data-action="liq-repartidor" data-id="${x.r.id}">Liquidar</button>` : ''}</span>
-          </div>`).join('')}</div>
+            <span>${botonLiquidar('liq-repartidor', `data-id="${x.r.id}"`, x.curso, x.cerrados.length)}</span>
+          </div>
+          ${abierto ? detallePedidos([...x.cerrados, ...x.enCurso], (o) => `<span class="liq-ped-num">${o.estado === 'entregado' ? `${money(o.cobro || 0)} <small>+ ${money(PAGO_ENTREGA)}</small>` : x.rec.includes(o) ? `<small>+ ${money(PAGO_RECOGIDA)} (recogido)</small>` : o.estado === 'no_entregado' ? '<small>sin pago (no lo recogió)</small>' : '<small>en curso</small>'}</span>`, (o) => `Comercio: ${comercioDe(o)}`) : ''}`; }).join('')}</div>
           <p class="liq-nota pie">"Entregó" es opcional: si lo dejas vacío se toma que entregó exacto lo que debía.</p>`
           : '<div class="empty"><span class="isotipo"></span><p>No hay pedidos de repartidores por liquidar.</p></div>'}
       </article>
       ${historialLiq(d.repartidores, 'repartidor',
         (x) => `${x.entregados} entregado${x.entregados === 1 ? '' : 's'} · ${x.recogidos} recogido${x.recogidos === 1 ? '' : 's'} · cobró ${money(x.cobrado)} · su pago ${money(x.pago)}${x.recibido !== x.neto && x.neto > 0 ? ` · ${difTxt(x.recibido - x.neto).toLowerCase()}` : ''}`,
         (x) => (x.neto < 0 ? `Se le pagan ${money(-x.neto)}` : `Entregó ${money(x.recibido)}`))}`;
+  }
+  const liqAbiertos = new Set();
+  const flecha = (k, abierto, nombre) => `<button type="button" class="liq-flecha" data-liq-abrir="${esc(k)}" aria-expanded="${abierto}" aria-label="${abierto ? 'Ocultar' : 'Ver'} pedidos de ${esc(nombre)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>`;
+  const botonLiquidar = (accion, attrs, curso, n) => (curso
+    ? `<button type="button" class="btn-sm" disabled title="Tiene ${curso} pedido${curso === 1 ? '' : 's'} en curso">Liquidar</button>`
+    : n ? `<button type="button" class="btn-sm" data-action="${accion}" ${attrs}>Liquidar</button>` : '');
+  function detallePedidos(lista, lado, quien) {
+    return `<ul class="liq-peds">${lista.map((o) => `<li>
+      <span class="row-code">${o.codigo}</span>
+      <span class="liq-ped-main"><b>${esc(o.nombre)}</b><small>${esc(quien(o))}</small></span>
+      ${pill(o.estado)}${lado(o)}</li>`).join('')}</ul>`;
   }
   const difTxt = (n) => (n === 0 ? 'Exacto' : n < 0 ? `Faltan ${money(-n)}` : `Sobran ${money(n)}`);
   const numero = (v) => { const t = String(v || '').trim(); const neg = /^-|^−/.test(t); const n = Number(t.replace(/\D/g, '')) || 0; return neg ? -n : n; };
@@ -762,7 +778,9 @@
   const actions = {
     'liq-comercio': (el) => {
       const d = loadLiq(), ya = new Set(d.comercios.flatMap((l) => l.pedidos));
-      const ps = store.all().filter((o) => o.estado === 'entregado' && comercioDe(o) === el.dataset.nombre && !ya.has(o.id));
+      const mios = store.all().filter((o) => comercioDe(o) === el.dataset.nombre && !ya.has(o.id));
+      if (mios.some((o) => !FINALES.includes(o.estado))) { toast('Tiene pedidos en curso: se liquida cuando terminen', 'error'); return; }
+      const ps = mios.filter((o) => o.estado === 'entregado');
       if (!ps.length) return;
       const recaudo = ps.reduce((s, o) => s + (o.cobro || 0), 0), tarifas = ps.reduce((s, o) => s + tarifaDe(o), 0);
       d.comercios.push({ id: 'l' + Date.now(), comercio: el.dataset.nombre, pedidos: ps.map((o) => o.id), recaudo, tarifas, neto: recaudo - tarifas, estado: 'aprobada', creado: new Date().toISOString() });
@@ -774,6 +792,7 @@
       const ent = mios.filter((o) => o.estado === 'entregado');
       const rec = mios.filter((o) => o.estado === 'no_entregado' && (o.historial || []).some((h) => h[0] === 'recogido'));
       const cerrados = mios.filter((o) => o.estado === 'entregado' || o.estado === 'no_entregado');
+      if (mios.some((o) => !FINALES.includes(o.estado))) { toast('Tiene pedidos en curso: se liquida cuando terminen', 'error'); return; }
       if (!cerrados.length) return;
       const cobrado = ent.reduce((t, o) => t + (o.cobro || 0), 0), pago = ent.length * PAGO_ENTREGA + rec.length * PAGO_RECOGIDA, neto = cobrado - pago;
       const inp = el.closest('.liq-fila').querySelector('.liq-recibido');
@@ -841,6 +860,8 @@
   document.addEventListener('click', (e) => {
     const t = e.target.closest('[data-liq-tab]');
     if (t) { liqTab = t.dataset.liqTab; renderLiquidacion(); }
+    const fl = e.target.closest('[data-liq-abrir]');
+    if (fl) { const k = fl.dataset.liqAbrir; liqAbiertos.has(k) ? liqAbiertos.delete(k) : liqAbiertos.add(k); renderLiquidacion(); }
   });
   document.addEventListener('input', (e) => {
     const fila = e.target.closest('.liq-fila');
