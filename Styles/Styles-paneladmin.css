@@ -1261,3 +1261,39 @@ body[data-vista="mapa"] .topbar h1 { font-size: 1.375rem; }
 .sol-vacio { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 1.75rem 1rem; text-align: center; font-size: .8125rem; color: var(--muted); }
 .avatar.com { background: color-mix(in srgb, var(--lavanda) 22%, transparent); color: var(--text-strong); }
 .sol-n[hidden] { display: none; }
+
+/* ---------- Liquidación ---------- */
+#view-liquidacion .card { margin-bottom: 1rem; }
+.liq-nota { font-size: .78rem; color: var(--muted); }
+.liq-nota.pie { margin-top: .75rem; }
+.liq-tabla { display: flex; flex-direction: column; }
+.liq-fila { display: grid; grid-template-columns: minmax(0, 2.2fr) .7fr 1fr 1fr 1.1fr auto; align-items: center; gap: .75rem; padding: .7rem 0; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.liq-fila.caja { grid-template-columns: minmax(0, 2fr) 1fr 1.2fr 1.1fr auto; }
+.liq-fila:last-child { border-bottom: 0; }
+.liq-th { padding-top: 0; font-size: .72rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.liq-quien { display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap; }
+.liq-quien b { color: var(--text-strong); font-weight: 600; }
+.liq-quien small { width: 100%; font-size: .74rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.liq-menos { color: var(--muted); }
+.liq-neto { font-family: var(--font-display); font-weight: 700; color: var(--text-strong); }
+.liq-neto.debe { color: var(--fail); }
+.liq-dif.falta { color: var(--fail); font-weight: 600; }
+.liq-dif.sobra { color: var(--ambar); font-weight: 600; }
+.liq-ajuste, .liq-recibido { min-height: 36px; max-width: 150px; }
+.liq-hist { list-style: none; display: flex; flex-direction: column; }
+.liq-hist li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 1rem; padding: .7rem 0; border-bottom: 1px solid var(--border); }
+.liq-hist li:last-child { border-bottom: 0; }
+.liq-acc { display: flex; align-items: center; gap: .5rem; }
+@media (max-width: 760px) {
+  .liq-th { display: none; }
+  .liq-fila, .liq-fila.caja { grid-template-columns: 1fr 1fr; row-gap: .4rem; }
+  .liq-fila > .liq-quien { grid-column: 1 / -1; }
+  .liq-fila > span:last-child { grid-column: 1 / -1; }
+  .liq-fila > [data-l]::before { content: attr(data-l); font-size: .72rem; font-weight: 600; color: var(--muted); }
+  .liq-fila > span:has(> input) { grid-column: 1 / -1; }
+  .liq-hist li { grid-template-columns: 1fr auto; }
+  .liq-hist .liq-acc { grid-column: 1 / -1; }
+}
+/* Aviso emergente legible en tema claro (antes quedaba texto oscuro sobre fondo oscuro) */
+:root[data-tema="claro"] .toast { background: #17104A; color: #fff; }
+@media (prefers-color-scheme: light) { :root[data-tema="auto"] .toast { background: #17104A; color: #fff; } }

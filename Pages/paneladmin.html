@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../Styles/Styles-paneladmin.css?v=32">
+<link rel="stylesheet" href="../Styles/Styles-paneladmin.css?v=34">
 <script>(function(){var t=localStorage.getItem('loentrego-admin-tema')||'auto';document.documentElement.dataset.tema=t;})();</script>
 <link rel="icon" href="../img/icons/icon-192.png">
 </head>
@@ -51,6 +51,10 @@
       <a href="#intercambio" data-nav="intercambio">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg>
         <span>Intercambio</span>
+      </a>
+      <a href="#liquidacion" data-nav="liquidacion">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v.01M18 14.5v.01"/></svg>
+        <span>Liquidación</span>
       </a>
     </nav>
 
@@ -252,6 +256,18 @@
     </section>
 
     <!-- ===== Intercambio ===== -->
+    <section class="view" id="view-liquidacion" hidden>
+      <div class="res-cab">
+        <p class="welcome" id="liq-txt"></p>
+        <div class="seg seg-sm" role="group" aria-label="Liquidación">
+          <button type="button" data-liq-tab="comercios" aria-pressed="true">Comercios</button>
+          <button type="button" data-liq-tab="repartidores" aria-pressed="false">Repartidores</button>
+          <button type="button" data-liq-tab="caja" aria-pressed="false">Cierre de caja</button>
+        </div>
+      </div>
+      <div id="liq"></div>
+    </section>
+
     <section class="view" id="view-intercambio" hidden>
       <p class="section-sub">Si un paquete necesita cambiar de mensajero, elige quién lo tiene, el paquete y quién lo va a entregar ahora. El repartidor nuevo lo verá de inmediato en su app.</p>
       <article class="card exchange">
@@ -285,6 +301,6 @@
 
 <script src="../Scripts/vendor/polygon-clipping.min.js"></script>
 <script src="../Scripts/mapa-zonas.js?v=27"></script>
-<script src="../Scripts/Scripts-paneladmin.js?v=18"></script>
+<script src="../Scripts/Scripts-paneladmin.js?v=20"></script>
 </body>
 </html>
