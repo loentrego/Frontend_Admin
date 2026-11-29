@@ -21,10 +21,15 @@
     en_camino:    { label: 'En camino',    paso: 2, tono: 'move' },
     entregado:    { label: 'Entregado',    paso: 3, tono: 'ok' },
     no_entregado: { label: 'No entregado', paso: -1, tono: 'fail' },
+    cancelado:    { label: 'Cancelado',    paso: -1, tono: 'fail' },
   };
   const FLUJO = ['por_recoger', 'recogido', 'en_camino', 'entregado'];
-  const FINALES = ['entregado', 'no_entregado'];
-  const MOTIVOS = { no_contesta: 'No contesta', direccion: 'Dirección errada', rechazado: 'Rechazó el pedido', ausente: 'No había nadie', otro: 'Otro motivo' };
+  const FINALES = ['entregado', 'no_entregado', 'cancelado'];
+  // Mismos motivos que la base (motivo_evento)
+  const MOTIVOS = { no_contesta: 'No contesta', direccion_errada: 'Dirección errada', rechazado: 'Rechazó el pedido', ausente: 'No había nadie',
+    reprogramado: 'Reprogramado', no_se_pudo_recoger: 'No se pudo recoger', otro: 'Otro motivo' };
+  // Pasos que puede dar soporte desde el panel (los mismos que permite la base)
+  const SIGUIENTES = { por_recoger: ['cancelado'], en_camino: ['entregado', 'no_entregado', 'cancelado'] };
 
   const RIDERS = [];   // llegan de GET /api/admin/repartidores
   // Cada repartidor tiene un color (el mismo en el mapa de zonas)
@@ -34,6 +39,21 @@
   window.LEAdmin = { riders: RIDERS };
   // Quién entró (con la API saldrá de la sesión)
   const API = !!(window.LESesion && LESesion.real);
+  // ---------- Pedidos del servidor ----------
+  let PEDIDOS = [];
+  const horaDe = (iso) => (iso ? new Date(iso).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Bogota' }) : null);
+  function pedidoUI(p) {
+    const h = [['por_recoger', horaDe(p.creado)]];
+    if (p.en_camino_en) h.push(['recogido', horaDe(p.en_camino_en)], ['en_camino', horaDe(p.en_camino_en)]);
+    if (['entregado', 'no_entregado', 'cancelado'].includes(p.estado)) h.push([p.estado, horaDe(p.cerrado_en)]);
+    return { ...p, historial: h, nombre: p.destinatario_nombre, telefono: p.destinatario_telefono, zona: '', repartidor: p.repartidor_entrega_id,
+      motivo: p.novedad ? p.novedad.motivo : null, nota: p.novedad ? p.novedad.nota : null };
+  }
+  const ponerPedido = (p) => { const o = pedidoUI(p); const i = PEDIDOS.findIndex((x) => x.id === o.id); if (i >= 0) PEDIDOS[i] = o; else PEDIDOS.unshift(o); document.dispatchEvent(new CustomEvent('le:orders')); return o; };
+  async function cargarPedidos() {
+    PEDIDOS = (await LESesion.pedir('GET', '/api/admin/pedidos')).pedidos.map(pedidoUI);
+    document.dispatchEvent(new CustomEvent('le:orders'));
+  }
   const ADMIN = { nombre: 'Equipo técnico', rol: 'Admin', correo: '', celular: '' };   // se llena con GET /api/yo
 
   // ---------- Utilidades ----------
@@ -58,7 +78,7 @@
 
   const store = {
     all() {
-      if (API) return [];   // los pedidos todavía no tienen API: no se muestran pedidos de este navegador
+      if (API) return PEDIDOS.slice();   // GET /api/admin/pedidos (lo abierto y lo de la jornada)
       let list;
       try { list = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { list = null; }
       if (!Array.isArray(list)) list = structuredClone(SEED);
@@ -101,7 +121,7 @@
   const pill = (estado) => `<span class="pill" data-tono="${ESTADOS[estado].tono}">${ESTADOS[estado].label}</span>`;
 
   function track(o) {
-    const fail = o.estado === 'no_entregado';
+    const fail = o.estado === 'no_entregado' || o.estado === 'cancelado';
     const reached = fail ? Math.max(0, ...(o.historial || []).map(([e]) => ESTADOS[e]?.paso ?? 0)) : ESTADOS[o.estado].paso;
     const nodes = FLUJO.map((_, i) => {
       let c = i <= reached ? 'done' : '';
@@ -262,13 +282,13 @@
     por_recoger: (o) => o.estado === 'por_recoger',
     curso: (o) => o.estado === 'recogido' || o.estado === 'en_camino',
     entregado: (o) => o.estado === 'entregado',
-    no_entregado: (o) => o.estado === 'no_entregado',
+    no_entregado: (o) => o.estado === 'no_entregado' || o.estado === 'cancelado',
   };
 
   function orderRow(o) {
     return `<button type="button" class="row" data-action="open-order" data-id="${o.id}" data-estado="${o.estado}">
       <span class="row-code">${o.codigo}</span>
-      <span class="row-main"><b>${esc(o.nombre)}</b><small>${esc(o.direccion)} · ${ZONAS[o.zona] || ''}</small></span>
+      <span class="row-main"><b>${esc(o.nombre)}</b><small>${esc(o.direccion)}${ZONAS[o.zona] ? ' · ' + ZONAS[o.zona] : ''}${o.comercio && API ? ' · ' + esc(o.comercio) : ''}</small></span>
       <span class="row-track">${track(o)}</span>
       <span class="row-amount">${o.cobro > 0 ? money(o.cobro) : '<small>Pagado</small>'}</span>
       ${pill(o.estado)}
@@ -371,22 +391,22 @@
     const o = store.get(currentId);
     if (!o) return closeDrawer();
     const hist = Object.fromEntries((o.historial || []).map(([e, h]) => [e, h]));
-    const steps = o.estado === 'no_entregado' ? [...FLUJO.slice(0, 3).filter((e) => hist[e]), 'no_entregado'] : FLUJO;
+    const steps = ['no_entregado', 'cancelado'].includes(o.estado) ? [...FLUJO.slice(0, 3).filter((e) => hist[e]), o.estado] : FLUJO;
     $('#drawer-body').innerHTML = `
       <div class="ticket">
         <div class="ticket-top">${pill(o.estado)}<span class="ticket-code">${o.codigo}</span></div>
         <h2 id="drawer-title">${esc(o.nombre)}</h2>
-        <p class="ticket-sub">${esc(o.direccion)} · ${ZONAS[o.zona] || ''}</p>
+        <p class="ticket-sub">${esc(o.direccion)}${ZONAS[o.zona] ? ' · ' + ZONAS[o.zona] : ''}${API ? ' · envío ' + money(o.tarifa) : ''}</p>
         <div class="ticket-amount"><span>${o.cobro > 0 ? 'Cobro contraentrega' : 'Pedido pagado'}</span><b>${money(o.cobro)}</b></div>
       </div>
 
       <p class="label">Seguimiento</p>
       <ol class="timeline">${steps.map((e) => {
-        const cls = e === 'no_entregado' ? 'fail' : hist[e] ? 'done' : 'todo';
-        return `<li class="${cls}"><i></i><span>${ESTADOS[e].label}${e === 'no_entregado' && o.motivo ? ' · ' + MOTIVOS[o.motivo] : ''}</span><time>${hist[e] || '—'}</time></li>`;
+        const cls = ['no_entregado', 'cancelado'].includes(e) ? 'fail' : hist[e] ? 'done' : 'todo';
+        return `<li class="${cls}"><i></i><span>${ESTADOS[e].label}${e === 'no_entregado' && o.motivo ? ' · ' + (MOTIVOS[o.motivo] || '') + (o.nota ? ' (' + esc(o.nota) + ')' : '') : ''}</span><time>${hist[e] || '—'}</time></li>`;
       }).join('')}</ol>
 
-      <p class="label" id="lbl-estado">Cambiar estado</p>
+      ${API ? drawerSoporte(o) : `<p class="label" id="lbl-estado">Cambiar estado</p>
       <div class="seg" role="radiogroup" aria-labelledby="lbl-estado">
         ${Object.keys(ESTADOS).map((e) => `<button type="button" role="radio" aria-checked="${o.estado === e}" data-action="set-estado" data-estado="${e}" data-tono="${ESTADOS[e].tono}">${ESTADOS[e].label}</button>`).join('')}
       </div>
@@ -394,7 +414,7 @@
       <p class="label"><label for="reassign">Repartidor asignado</label></p>
       <select id="reassign" class="select" data-action-change="reassign">
         ${RIDERS.map((r) => `<option value="${r.id}"${riderOf(o) === r.id ? ' selected' : ''}>${r.nombre}</option>`).join('')}
-      </select>
+      </select>`}
 
       <p class="label">Datos</p>
       <dl class="data">
@@ -402,6 +422,21 @@
         <div><dt>Comercio</dt><dd>${esc(o.comercio || '—')}</dd></div>
         <div><dt>Notas</dt><dd>${esc(o.notas) || 'Sin notas'}</dd></div>
       </dl>`;
+  }
+  // Soporte en el servidor: solo los pasos que la base permite, y cambiar quién recoge o quién entrega mientras esté abierto
+  function drawerSoporte(o) {
+    const sig = SIGUIENTES[o.estado] || [];
+    const abierto = !FINALES.includes(o.estado);
+    const opciones = (sel) => RIDERS.map((r) => `<option value="${r.id}"${sel === r.id ? ' selected' : ''}>${esc(r.nombre)}</option>`).join('');
+    return `
+      <p class="label" id="lbl-estado">${sig.length ? 'Soporte: cerrar o avanzar' : 'Estado'}</p>
+      ${sig.length ? `<div class="seg" role="group" aria-labelledby="lbl-estado">
+        ${sig.map((e) => `<button type="button" data-action="set-estado" data-estado="${e}" data-tono="${ESTADOS[e].tono}">${{ cancelado: 'Cancelar pedido', entregado: 'Marcar entregado', no_entregado: 'Marcar no entregado' }[e]}</button>`).join('')}
+      </div>` : `<p class="muted">El pedido está ${ESTADOS[o.estado].label.toLowerCase()} y ya no se modifica.</p>`}
+      <p class="label"><label for="reasignar-recoge">Recoge</label></p>
+      <select id="reasignar-recoge" class="select" ${o.estado === 'por_recoger' ? '' : 'disabled'}>${opciones(o.repartidor_recoge_id)}</select>
+      <p class="label"><label for="reasignar-entrega">Entrega</label></p>
+      <select id="reasignar-entrega" class="select" ${abierto ? '' : 'disabled'}>${opciones(o.repartidor_entrega_id)}</select>`;
   }
   function openDrawer(id) {
     currentId = id;
@@ -565,8 +600,6 @@
   let ENLACES = [];   // en el servidor: GET /api/admin/enlaces (la URL completa solo se ve al crearla)
   function renderEnlacesApi() {
     $$('#view-enlaces .gen .field-label, #view-enlaces .gen .input').forEach((x) => { x.hidden = true; });
-    const bc = $('#view-enlaces .btn[data-type="comercio"]');
-    if (bc) { bc.disabled = true; bc.textContent = 'Disponible cuando se conecte Google'; bc.title = 'El registro de comercios necesita ubicar la dirección con Google'; }
     $('#links').innerHTML = ENLACES.length ? ENLACES.map((l) => `<li class="link-row">
         <span class="badge" data-type="${l.rol}">${l.rol === 'repartidor' ? 'Repartidor' : 'Comercio'}</span>
         ${l.url ? `<code class="link-url" title="${esc(l.url)}">${esc(l.url)}</code>` : `<span class="link-url">${esc(l.nota || 'Sin nota')} · <small>el enlace solo se puede copiar al crearlo</small></span>`}
@@ -819,6 +852,18 @@
     'close-drawer': () => closeDrawer(),
     'set-estado': (el) => {
       const e = el.dataset.estado;
+      if (API) {
+        const cuerpo = { estado: e };
+        if (e === 'no_entregado') {
+          const nota = prompt('¿Qué pasó? (queda en el historial del pedido)');
+          if (nota === null) return;
+          Object.assign(cuerpo, { motivo: 'otro', nota: nota.trim() || 'Cerrado por soporte' });
+        } else if (!confirm(`¿Marcar el pedido como "${ESTADOS[e].label}"? No se puede deshacer.`)) return;
+        LESesion.pedir('POST', `/api/admin/pedidos/${currentId}/estado`, cuerpo)
+          .then((p) => { ponerPedido(p); toast(`${p.codigo}: ${ESTADOS[p.estado].label.toLowerCase()}`); })
+          .catch((err) => toast(err.message, 'error'));
+        return;
+      }
       const o = store.update(currentId, (x) => {
         if (x.estado === e) return;
         x.estado = e;
@@ -887,6 +932,13 @@
     }
   });
   document.addEventListener('change', (e) => {
+    if (API && (e.target.id === 'reasignar-recoge' || e.target.id === 'reasignar-entrega')) {
+      const campo = e.target.id === 'reasignar-recoge' ? 'repartidor_recoge_id' : 'repartidor_entrega_id';
+      LESesion.pedir('PATCH', `/api/admin/pedidos/${currentId}`, { [campo]: e.target.value })
+        .then((p) => { ponerPedido(p); toast(`${p.codigo}: ${campo === 'repartidor_recoge_id' ? 'recoge' : 'entrega'} ${rider(e.target.value).nombre}`); })
+        .catch((err) => { toast(err.message, 'error'); renderDrawer(); });
+      return;
+    }
     if (e.target.id === 'reassign') {
       const o = store.update(currentId, (x) => { x.repartidor = e.target.value; });
       toast(`${o.codigo} reasignado a ${rider(e.target.value).nombre}`);
@@ -922,6 +974,8 @@
     RIDERS.splice(0, RIDERS.length, ...reps.repartidores.filter((r) => r.estado !== 'retirado'));
     COMERCIOS.splice(0, COMERCIOS.length, ...coms.comercios.map((c) => ({ ...c, categoria: c.tipo, zona: c.zona || 'Sin zona', contacto: c.admin || '', desde: fechaCorta(c.creado) })));
     SOLS = sols.solicitudes;
+    await cargarPedidos();
+    setInterval(() => { if (!document.hidden) cargarPedidos().catch(() => {}); }, 30000);
   }
 
   document.addEventListener('DOMContentLoaded', async () => {
