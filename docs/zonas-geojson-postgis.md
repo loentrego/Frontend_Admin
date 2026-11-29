@@ -44,8 +44,7 @@ Bogotá y de los barrios de Funza.
         "id": "chapinero",
         "nombre": "Chapinero",
         "area_id": "bogota",
-        "repartidor_id": "r1",
-        "capacidad_diaria": 12
+        "repartidor_id": "r1"
       },
       "geometry": {
         "type": "Polygon",
@@ -64,7 +63,6 @@ Las propiedades tienen los mismos nombres que las columnas de la tabla `zonas` d
 | `nombre`           | texto  | Nombre visible. |
 | `area_id`          | texto  | Área de cobertura: `bogota`, `funza` o `soacha`. |
 | `repartidor_id`    | texto  | El repartidor de la zona. **Uno solo** y obligatorio (un repartidor puede tener varias zonas). |
-| `capacidad_diaria` | entero | Pedidos al día que aguanta la zona; con esto se calcula su carga. |
 
 Al importar, el panel acepta un `FeatureCollection`, un `Feature` suelto o una geometría
 `Polygon` o `MultiPolygon` suelta. También:
@@ -92,14 +90,14 @@ psql "$DATABASE_URL" -f zonas-loentrego.sql
 ### Opción B: desde el backend (API)
 
 ```sql
-INSERT INTO zonas (id, nombre, area_id, repartidor_id, capacidad_diaria, contorno)
-VALUES ($1, $2, $3, $4, $5, ST_Multi(ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON($6), 4326))))
+INSERT INTO zonas (id, nombre, area_id, repartidor_id, contorno)
+VALUES ($1, $2, $3, $4, ST_Multi(ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON($5), 4326))))
 ON CONFLICT (id) DO UPDATE SET
   nombre = EXCLUDED.nombre, area_id = EXCLUDED.area_id, repartidor_id = EXCLUDED.repartidor_id,
-  capacidad_diaria = EXCLUDED.capacidad_diaria, contorno = EXCLUDED.contorno;
+  contorno = EXCLUDED.contorno;
 ```
 
-Aquí `$6` es `feature.geometry` en texto JSON. Para devolverla al panel: `ST_AsGeoJSON(contorno)`.
+Aquí `$5` es `feature.geometry` en texto JSON. Para devolverla al panel: `ST_AsGeoJSON(contorno)`.
 
 ## 3. Autoasignación
 

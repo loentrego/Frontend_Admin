@@ -23,7 +23,6 @@
   const CLAVE = 'loentrego-admin-zonas-v2';   // v2: se empieza sin zonas
   const CLAVE_AREAS = 'loentrego-areas-v1';     // áreas de cobertura (las edita el panel de sistema)
   const TARIFA_BASE = 10000;
-  const PEDIDOS_POR_REPARTIDOR = 12;
   const FUENTE_UI = 'Poppins, system-ui, sans-serif';
 
   // Paleta de datos (marca + acentos del manual): un color por repartidor
@@ -223,7 +222,7 @@
       let ring = cob[s.municipio];
       const c = [s.centro[1], s.centro[0]];
       if (s.municipio === 'bogota') for (const o of SEMILLAS) if (o !== s && o.municipio === 'bogota') ring = recortarSemiplano(ring, c, [o.centro[1], o.centro[0]]);
-      return { id: s.id, nombre: `Zona ${SEMILLAS.indexOf(s) + 1}`, municipio: s.municipio, repartidores: [...s.repartidores], capacidad: PEDIDOS_POR_REPARTIDOR, prioridad: 0, partes: [ring.map(([x, y]) => [r6(x), r6(y)])] };
+      return { id: s.id, nombre: `Zona ${SEMILLAS.indexOf(s) + 1}`, municipio: s.municipio, repartidores: [...s.repartidores], prioridad: 0, partes: [ring.map(([x, y]) => [r6(x), r6(y)])] };
     });
     // cortes sobre el borde de Funza/Soacha: vértices compartidos
     const sobre = (p, a, b) => {
@@ -317,7 +316,7 @@
   function aGeoJSON() {
     return {
       type: 'FeatureCollection', name: 'zonas_loentrego',
-      features: zonas.map((z) => ({ type: 'Feature', id: z.id, properties: { id: z.id, nombre: z.nombre, area_id: z.municipio, repartidor_id: z.repartidores[0] || null, capacidad_diaria: Number(z.capacidad) || PEDIDOS_POR_REPARTIDOR }, geometry: geometria(z) })),
+      features: zonas.map((z) => ({ type: 'Feature', id: z.id, properties: { id: z.id, nombre: z.nombre, area_id: z.municipio, repartidor_id: z.repartidores[0] || null }, geometry: geometria(z) })),
     };
   }
   function areasGeoJSON() {
@@ -383,7 +382,7 @@
         id, nombre: String(p.nombre || p.name || `Zona ${n + 1}`),
         municipio: areaDe(mun) ? mun : ((areas.find((a) => a.nombre.toLowerCase() === mun) || areas[0] || { id: 'bogota' }).id),
         repartidores: p.repartidor_id ? [String(p.repartidor_id)] : Array.isArray(p.repartidores) ? p.repartidores.map(String).slice(0, 1) : [],
-        capacidad: Number(p.capacidad_diaria ?? p.capacidad) || PEDIDOS_POR_REPARTIDOR, prioridad: Number(p.prioridad) || 0, partes,
+        prioridad: Number(p.prioridad) || 0, partes,
       });
     });
     if (!salida.length) throw new Error('No se encontró ninguna zona válida en el archivo.');
@@ -400,11 +399,11 @@
     const fecha = new Date().toISOString().slice(0, 10);
     const filas = aGeoJSON().features.map((f) => {
       const p = f.properties;
-      return `INSERT INTO zonas (id, nombre, area_id, repartidor_id, capacidad_diaria, contorno)
-VALUES (${sqlTexto(p.id)}, ${sqlTexto(p.nombre)}, ${sqlTexto(p.area_id)}, ${p.repartidor_id ? sqlTexto(p.repartidor_id) : 'NULL'}, ${p.capacidad_diaria},
+      return `INSERT INTO zonas (id, nombre, area_id, repartidor_id, contorno)
+VALUES (${sqlTexto(p.id)}, ${sqlTexto(p.nombre)}, ${sqlTexto(p.area_id)}, ${p.repartidor_id ? sqlTexto(p.repartidor_id) : 'NULL'},
   ST_Multi(ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON(${sqlTexto(JSON.stringify(f.geometry))}), 4326))))
 ON CONFLICT (id) DO UPDATE SET nombre = EXCLUDED.nombre, area_id = EXCLUDED.area_id, repartidor_id = EXCLUDED.repartidor_id,
-  capacidad_diaria = EXCLUDED.capacidad_diaria, contorno = EXCLUDED.contorno;`;
+  contorno = EXCLUDED.contorno;`;
     });
     return `-- LoEntrego · Zonas para PostGIS (generado desde el panel admin, ${fecha})
 -- Carga en la tabla "zonas" de la base (tecnico_loentrego/db/esquema.sql).
@@ -496,8 +495,8 @@ COMMIT;
   function statsReparto(z) {
     const dentro = puntos.filter(([lo, la]) => dentroZona(lo, la, z)).length;
     const pedidosDia = Math.round(dentro / 3);
-    const r = z.repartidores.length, cap = Number(z.capacidad) || PEDIDOS_POR_REPARTIDOR;
-    return { pedidos: Math.round(pedidosDia * factor()), repartidores: r, presion: r ? pedidosDia / r : pedidosDia ? 99 : 0, faltan: Math.max(0, Math.ceil(pedidosDia / cap) - r), km2: areaKm2(z) };
+    const r = z.repartidores.length;
+    return { pedidos: Math.round(pedidosDia * factor()), repartidores: r, km2: areaKm2(z) };
   }
 
   // ---------- Calles ----------
@@ -1016,7 +1015,6 @@ COMMIT;
           <fieldset class="ancho"><legend>Repartidor</legend>
             <div class="mz-reps-elegir">${riders().map((r) => `<label class="mz-rep-op" style="--c:${riderColor(r.id)}"><input type="radio" name="rep" value="${esc(r.id)}" ${z.repartidores[0] === r.id ? 'checked' : ''}><span class="mz-avatar" style="--c:${riderColor(r.id)}">${iniciales(r.nombre)}</span>${esc(r.nombre)}</label>`).join('')}</div>
           </fieldset>
-          <label class="ancho"><span>Pedidos al día que puede hacer</span><input name="capacidad" type="number" min="1" step="1" value="${z.capacidad || PEDIDOS_POR_REPARTIDOR}"></label>
         </form>
         <div class="mz-acciones"><button type="button" class="btn-ghost danger" data-mz-accion="borrar-zona">Eliminar zona</button></div>`;
       return;
@@ -1027,8 +1025,11 @@ COMMIT;
       : z.repartidores.map((id) => {
           const suyas = zonas.filter((q) => q.repartidores.includes(id));
           const carga = Math.round(suyas.reduce((n, q) => n + statsReparto(q).pedidos / q.repartidores.length, 0));
-          const cap = (Number(z.capacidad) || PEDIDOS_POR_REPARTIDOR) * factor();
-          return `<p class="mz-consejo${carga > cap ? ' alerta' : ''}"><b>${esc(riderNombre(id).split(' ')[0])}</b>: ${fmt(carga)} pedidos ${textoPeriodo()} en ${suyas.length} zona${suyas.length > 1 ? 's' : ''}${carga > cap ? ` · supera su capacidad (${fmt(cap)})` : ''}.</p>`;
+          // sobrecarga: se compara con el promedio de los repartidores que tienen zona (solo con los pedidos)
+          const conZona = [...new Set(zonas.flatMap((q) => q.repartidores))];
+          const prom = conZona.length ? zonas.reduce((n, q) => n + statsReparto(q).pedidos, 0) / conZona.length : 0;
+          const alta = prom > 0 && carga > prom * 1.3;
+          return `<p class="mz-consejo${alta ? ' alerta' : ''}"><b>${esc(riderNombre(id).split(' ')[0])}</b>: ${fmt(carga)} pedidos ${textoPeriodo()} en ${suyas.length} zona${suyas.length > 1 ? 's' : ''}${alta ? ` · ${Math.round((carga / prom - 1) * 100)}% más que el promedio (${fmt(Math.round(prom))})` : ''}.</p>`;
         }).join('');
     box.innerHTML = `
       <header class="mz-det-cab"><div><small>Zona de reparto · ${areaTexto(z.municipio)}</small><h3>${esc(z.nombre)}</h3></div>
@@ -1256,7 +1257,7 @@ COMMIT;
     while (zonas.some((z) => z.id === `zona-${n}` || z.nombre === `Zona ${n}`)) n++;
     const [lo, la] = centroide(dibujo);
     const mun = areas.find((a) => dentroZona(lo, la, a)) || areas[0];
-    const nueva = { id: `zona-${n}`, nombre: `Zona ${n}`, municipio: mun ? mun.id : 'bogota', repartidores: [repNuevo], capacidad: PEDIDOS_POR_REPARTIDOR, prioridad: 0, partes: [dibujo.map((q) => [...q])] };
+    const nueva = { id: `zona-${n}`, nombre: `Zona ${n}`, municipio: mun ? mun.id : 'bogota', repartidores: [repNuevo], prioridad: 0, partes: [dibujo.map((q) => [...q])] };
     zonas.push(nueva);
     const pegada = pegarVecinas(nueva);
     const quitadas = recortarVecinas(nueva);
@@ -1370,7 +1371,6 @@ COMMIT;
       if (f && elegida !== null && tipo === 'reparto') {
         const z = zonas[elegida];
         z.nombre = f.nombre.value.trim() || z.nombre;
-        z.capacidad = Math.max(1, Number(f.capacidad.value) || PEDIDOS_POR_REPARTIDOR);
         const elegido = $('input[name="rep"]:checked', f);
         if (elegido) z.repartidores = [elegido.value];   // siempre uno: no hay zonas sin repartidor
         guardar();
