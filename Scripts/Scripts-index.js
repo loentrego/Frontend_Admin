@@ -7,7 +7,7 @@
   const CUENTAS = {
     // Usuario técnico: entra al panel admin y también al de sistema. Su clave NO está aquí:
     // solo el hash sha256('loentrego-verifica:' + clave), el mismo de la página de acceso técnico.
-    tecnico: { hash: '17f158cab1762e7a90df354f71ec388a0c6b91cae11855b4ff3c61ffa498f878', token: 'demo-tecnico', destino: 'Pages/paneladmin.html' },
+    tecnico: { hash: '17f158cab1762e7a90df354f71ec388a0c6b91cae11855b4ff3c61ffa498f878', token: 'demo-tecnico', destino: 'sistema/panel.html' },
   };
   const sha256 = async (t) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t))), (x) => x.toString(16).padStart(2, '0')).join('');
   const claveOk = async (c, p) => (c.hash ? (await sha256('loentrego-verifica:' + p)) === c.hash : p === c.password);
