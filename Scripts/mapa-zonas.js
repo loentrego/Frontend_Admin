@@ -421,6 +421,7 @@ ON CONFLICT (id) DO UPDATE SET nombre = EXCLUDED.nombre, area_id = EXCLUDED.area
 -- Ver docs/zonas-geojson-postgis.md
 
 BEGIN;
+SET LOCAL app.interno = 'si';   -- carga del equipo técnico: puede traer zonas o áreas inactivas
 ${filas.join('\n\n')}
 SELECT setval(pg_get_serial_sequence('zonas', 'id'), (SELECT max(id) FROM zonas));   -- las zonas nuevas siguen desde aquí
 COMMIT;
@@ -444,6 +445,7 @@ ON CONFLICT (id) DO UPDATE SET nombre = EXCLUDED.nombre, tarifa = EXCLUDED.tarif
 -- zonas.area_id apunta a areas.id. Coordenadas WGS84 (EPSG:4326).
 
 BEGIN;
+SET LOCAL app.interno = 'si';   -- carga del equipo técnico: puede traer zonas o áreas inactivas
 ${filas.join('\n\n')}
 SELECT setval(pg_get_serial_sequence('areas', 'id'), (SELECT max(id) FROM areas));
 COMMIT;
