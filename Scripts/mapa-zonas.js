@@ -328,7 +328,7 @@
   function aGeoJSON() {
     return {
       type: 'FeatureCollection', name: 'zonas_loentrego',
-      features: zonas.map((z) => ({ type: 'Feature', id: z.id, properties: { id: z.id, nombre: z.nombre, area_id: z.municipio, repartidor_id: z.repartidores[0] || null }, geometry: geometria(z) })),
+      features: zonas.map((z) => ({ type: 'Feature', id: z.id, properties: { id: z.id, nombre: z.nombre, area_id: z.municipio, repartidor_id: z.repartidores[0] || null, activa: z.activa !== false }, geometry: geometria(z) })),
     };
   }
   function areasGeoJSON() {
@@ -392,7 +392,7 @@
         id, nombre: String(p.nombre || p.name || `Zona ${n + 1}`),
         municipio: idArea(p.area_id ?? p.area ?? p.municipio),
         repartidores: p.repartidor_id ? [String(p.repartidor_id)] : Array.isArray(p.repartidores) ? p.repartidores.map(String).slice(0, 1) : [],
-        prioridad: Number(p.prioridad) || 0, partes,
+        activa: p.activa !== false, prioridad: Number(p.prioridad) || 0, partes,
       });
     });
     if (!salida.length) throw new Error('No se encontró ninguna zona válida en el archivo.');
@@ -409,11 +409,11 @@
     const fecha = new Date().toISOString().slice(0, 10);
     const filas = aGeoJSON().features.map((f) => {
       const p = f.properties;
-      return `INSERT INTO zonas (id, nombre, area_id, repartidor_id, contorno)
-VALUES (${Number(p.id)}, ${sqlTexto(p.nombre)}, ${Number(p.area_id)}, ${p.repartidor_id ? sqlTexto(p.repartidor_id) : 'NULL'},
+      return `INSERT INTO zonas (id, nombre, area_id, repartidor_id, activa, contorno)
+VALUES (${Number(p.id)}, ${sqlTexto(p.nombre)}, ${Number(p.area_id)}, ${p.repartidor_id ? sqlTexto(p.repartidor_id) : 'NULL'}, ${p.activa},
   ST_Multi(ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON(${sqlTexto(JSON.stringify(f.geometry))}), 4326))))
 ON CONFLICT (id) DO UPDATE SET nombre = EXCLUDED.nombre, area_id = EXCLUDED.area_id, repartidor_id = EXCLUDED.repartidor_id,
-  contorno = EXCLUDED.contorno;`;
+  activa = EXCLUDED.activa, contorno = EXCLUDED.contorno;`;
     });
     return `-- LoEntrego · Zonas para PostGIS (generado desde el panel admin, ${fecha})
 -- Carga en la tabla "zonas" de la base (tecnico_loentrego/db/esquema.sql).
@@ -471,12 +471,14 @@ COMMIT;
   }
 
   // ---------- Autoasignación y localidad de un punto ----------
+  const zonaViva = (z) => z.activa !== false && (areaDe(z.municipio) || {}).activa !== false;
   function asignar(lat, lon) {
-    const dentro = zonas.filter((z) => dentroZona(lon, lat, z)).sort((a, b) => (b.prioridad || 0) - (a.prioridad || 0));
+    const vivas = zonas.filter(zonaViva);
+    const dentro = vivas.filter((z) => dentroZona(lon, lat, z)).sort((a, b) => (b.prioridad || 0) - (a.prioridad || 0));
     const loc = territorio.find((t) => dentroZona(lon, lat, t)) || null;
     if (dentro.length) return { zona: dentro[0], dentro: true, otras: dentro.slice(1), localidad: loc };
-    if (!zonas.length) return { zona: null, dentro: false, localidad: loc };
-    const cerca = zonas.map((z) => [z, distBorde(lon, lat, z)]).sort((a, b) => a[1] - b[1])[0];
+    if (!vivas.length) return { zona: null, dentro: false, localidad: loc };
+    const cerca = vivas.map((z) => [z, distBorde(lon, lat, z)]).sort((a, b) => a[1] - b[1])[0];
     return { zona: cerca[0], dentro: false, km: cerca[1] * 111.32, localidad: loc };
   }
 
@@ -734,6 +736,11 @@ COMMIT;
     if (capas.calor) { ctx.globalAlpha = zonas.length ? 0.6 : 1; ctx.drawImage(capaCalor, panX, panY, W * zoom, H * zoom); ctx.globalAlpha = 1; }
     zonas.forEach((z) => {
       trazar(z);
+      if (z.activa === false) {   // inactiva: no recibe pedidos
+        ctx.fillStyle = 'rgba(255,107,131,.08)'; ctx.fill('evenodd');
+        ctx.setLineDash([2, 4]); ctx.strokeStyle = 'rgba(255,107,131,.8)'; ctx.lineWidth = 1.2; ctx.stroke(); ctx.setLineDash([]);
+        return;
+      }
       const col = z.repartidores.length ? riderColor(z.repartidores[0]) : 'rgb(236,233,248)';
       ctx.fillStyle = `rgba(${col.startsWith('#') ? hex2rgb(col) : '236,233,248'},.24)`; ctx.fill('evenodd');
       ctx.setLineDash([5, 4]); ctx.strokeStyle = col.startsWith('#') ? `rgba(${hex2rgb(col)},.7)` : 'rgba(236,233,248,.45)'; ctx.lineWidth = 0.9; ctx.stroke(); ctx.setLineDash([]);
@@ -901,7 +908,7 @@ COMMIT;
         const nivel = NIVELES.find((n) => s2.pedidos / factor() >= n.min);
         const rid = z.repartidores[0];
         return `<li><button type="button" class="mz-fila${act ? ' activa' : ''}" data-mz-zona="${i}" aria-pressed="${act}">
-          <span class="mz-fila-top"><b>${esc(z.nombre)}</b>${nivelPill(nivel)}</span>
+          <span class="mz-fila-top"><b>${esc(z.nombre)}</b>${z.activa === false ? '<span class="mz-nivel" data-nivel="caliente">Inactiva</span>' : nivelPill(nivel)}</span>
           <span class="mz-barra"><i style="--w:${(s2.pedidos / max) * 100}%;--c:${nivel.color}"></i></span>
           <span class="mz-fila-datos"><span>${fmt(s2.pedidos)} pedidos</span><span>${s2.km2.toFixed(1)} km²</span>${rid ? `<span><i class="mz-punto" style="--c:${riderColor(rid)}"></i>${esc(riderNombre(rid).split(' ')[0])}</span>` : ''}</span>
         </button></li>`;
@@ -1027,7 +1034,9 @@ COMMIT;
           <fieldset class="ancho"><legend>Repartidor</legend>
             <div class="mz-reps-elegir">${riders().map((r) => `<label class="mz-rep-op" style="--c:${riderColor(r.id)}"><input type="radio" name="rep" value="${esc(r.id)}" ${z.repartidores[0] === r.id ? 'checked' : ''}><span class="mz-avatar" style="--c:${riderColor(r.id)}">${iniciales(r.nombre)}</span>${esc(r.nombre)}</label>`).join('')}</div>
           </fieldset>
+          ${puedeAreas ? `<label class="ancho mz-check"><input type="checkbox" name="activa" ${z.activa === false ? '' : 'checked'}><span>Activa: recibe pedidos</span></label>` : ''}
         </form>
+        ${!puedeAreas && z.activa === false ? '<p class="mz-consejo alerta"><b>Zona inactiva.</b> No recibe pedidos. Solo el equipo técnico la puede volver a activar.</p>' : ''}
         <div class="mz-acciones"><button type="button" class="btn-ghost danger" data-mz-accion="borrar-zona">Eliminar zona</button></div>`;
       return;
     }
@@ -1044,7 +1053,7 @@ COMMIT;
           return `<p class="mz-consejo${alta ? ' alerta' : ''}"><b>${esc(riderNombre(id).split(' ')[0])}</b>: ${fmt(carga)} pedidos ${textoPeriodo()} en ${suyas.length} zona${suyas.length > 1 ? 's' : ''}${alta ? ` · ${Math.round((carga / prom - 1) * 100)}% más que el promedio (${fmt(Math.round(prom))})` : ''}.</p>`;
         }).join('');
     box.innerHTML = `
-      <header class="mz-det-cab"><div><small>Zona de reparto · ${areaTexto(z.municipio)}</small><h3>${esc(z.nombre)}</h3></div>
+      <header class="mz-det-cab"><div><small>Zona de reparto · ${areaTexto(z.municipio)}</small><h3>${esc(z.nombre)}</h3></div>${z.activa === false ? '<span class="mz-nivel" data-nivel="caliente">Inactiva</span>' : ''}
         <button type="button" class="mz-cerrar" data-mz-accion="cerrar" aria-label="Cerrar detalle">×</button></header>
       <p class="mz-res-reps">${z.repartidores.length ? z.repartidores.map((id) => `<span class="mz-chip-rep" style="--c:${riderColor(id)}">${esc(riderNombre(id))}</span>`).join('') : '<i class="mz-sin">Sin repartidor asignado</i>'}</p>
       <dl class="mz-det-datos">
@@ -1383,7 +1392,8 @@ COMMIT;
         z.nombre = f.nombre.value.trim() || z.nombre;
         const elegido = $('input[name="rep"]:checked', f);
         if (elegido) z.repartidores = [elegido.value];   // siempre uno: no hay zonas sin repartidor
-        guardar();
+        if (puedeAreas && f.activa) z.activa = f.activa.checked;   // activar/desactivar: solo el panel de sistema
+        guardar(); arrancar();
         $('.mz-det-cab h3').textContent = z.nombre;
         return;
       }
