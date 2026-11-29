@@ -1,12 +1,10 @@
 // =====================================================================
 //  LoEntrego · Admin — Panel de administrador (estilo "Noche")
 //
-//  ⚠️ DATOS DE PRUEBA: mientras no exista el backend, los pedidos viven
-//  en el navegador (localStorage). AppWeb y Admin se publican en el mismo
-//  dominio (loentrego.github.io), así que COMPARTEN estos datos: lo que
-//  marca el repartidor en AppWeb se ve aquí, y si el admin reasigna un
-//  pedido, el repartidor deja de verlo. Al conectar la API, reemplazar
-//  `store` por llamadas a los endpoints.
+//  SIN DATOS DE EJEMPLO: el panel arranca vacío. Repartidores, comercios y
+//  pedidos llegarán de la API (GET /api/admin/…); mientras no esté conectada,
+//  lo que se toque solo queda en este navegador. Al conectar la API, reemplazar
+//  `store`, RIDERS y COMERCIOS por llamadas a los endpoints.
 // =====================================================================
 (() => {
   'use strict';
@@ -27,21 +25,14 @@
   const FINALES = ['entregado', 'no_entregado'];
   const MOTIVOS = { no_contesta: 'No contesta', direccion: 'Dirección errada', rechazado: 'Rechazó el pedido', ausente: 'No había nadie', otro: 'Otro motivo' };
 
-  const RIDERS = [
-    { id: 'r1', nombre: 'Camilo Restrepo', celular: '3001234567' },
-    { id: 'r2', nombre: 'Laura Jiménez', celular: '3116547890' },
-    { id: 'r3', nombre: 'Andrés Torres', celular: '3204561278' },
-    { id: 'r4', nombre: 'Juliana Pardo', celular: '3012223344' },
-    { id: 'r5', nombre: 'Mateo Rincón', celular: '3135556677' },
-    { id: 'r6', nombre: 'Diana Salazar', celular: '3178889900' },
-    { id: 'r7', nombre: 'Kevin Castaño', celular: '3221114455' },
-  ];
+  const RIDERS = [];   // llegan de GET /api/admin/repartidores
   // Cada repartidor tiene un color (el mismo en el mapa de zonas)
   const COLORES_REP = ['#8FD3FF', '#FFB547', '#FF8FB1', '#7EE0C3', '#C3B9FF', '#FF9F6E', '#6FA8FF', '#F2DE6B'];
   const riderStyle = (id) => `style="--c:${COLORES_REP[Math.max(0, RIDERS.findIndex((r) => r.id === id)) % COLORES_REP.length]}"`;
   // El mapa de zonas usa esta lista para asignar repartidores a cada zona
   window.LEAdmin = { riders: RIDERS };
-  const ADMIN = { nombre: 'Fernando Ramírez', rol: 'Administrador general', correo: 'fernando@loentrego.com', celular: '300 123 4567' };
+  // Quién entró (con la API saldrá de la sesión)
+  const ADMIN = { nombre: 'Equipo técnico', rol: 'Admin técnico', correo: 'tecnico@loentrego.com', celular: '300 000 0003' };
 
   // ---------- Utilidades ----------
   const money = (n) => (Number(n) < 0 ? '−' : '') + '$' + Math.abs(Number(n || 0)).toLocaleString('es-CO');
@@ -50,40 +41,15 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const phone = (v) => String(v).replace(/\D/g, '').replace(/(\d{3})(\d{3})(\d{4})/, '$1 $2 $3');
   const now = () => new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', hour12: false });
-  const riderOf = (o) => o.repartidor || 'r1';
-  const rider = (id) => RIDERS.find((r) => r.id === id) || RIDERS[0];
+  const riderOf = (o) => o.repartidor || '';
+  const rider = (id) => RIDERS.find((r) => r.id === id) || { id: '', nombre: 'Sin repartidor', celular: '' };
   const lastTime = (o) => (o.historial || []).at(-1)?.[1] || '';
 
   // ---------- Datos de prueba compartidos ----------
-  const KEY = 'loentrego-demo-v2';
-  const EXTRAS_KEY = 'loentrego-demo-extras-v1';
-  const SEED = [
-    { id: 'p1', codigo: 'LOE-0001041', nombre: 'Marcela Ortiz', direccion: 'Calle 116 #19-40, apto 302', zona: 'bogota', telefono: '3127890123', cobro: 32000, notas: 'Dejar con el celador', estado: 'entregado',
-      historial: [['por_recoger', '08:05'], ['recogido', '08:40'], ['en_camino', '08:52'], ['entregado', '09:31']] },
-    { id: 'p2', codigo: 'LOE-0001042', nombre: 'Andrea Gómez', direccion: 'Calle 72 #10-34', zona: 'bogota', telefono: '3001234567', cobro: 45000, notas: 'Entregar en portería, preguntar por Sr. Gómez', estado: 'en_camino',
-      historial: [['por_recoger', '08:12'], ['recogido', '08:40'], ['en_camino', '09:40']] },
-    { id: 'p3', codigo: 'LOE-0001043', nombre: 'Julián Ríos', direccion: 'Carrera 15 #8-21, casa 4', zona: 'funza', telefono: '3154567890', cobro: 28000, notas: 'Tocar el timbre de la reja verde', estado: 'recogido',
-      historial: [['por_recoger', '08:20'], ['recogido', '08:41']] },
-    { id: 'p4', codigo: 'LOE-0001044', nombre: 'Sofía Herrera', direccion: 'Calle 13 #7-45', zona: 'soacha', telefono: '3205558877', cobro: 0, notas: '', estado: 'por_recoger',
-      historial: [['por_recoger', '09:05']] },
-    { id: 'p5', codigo: 'LOE-0001045', nombre: 'Daniel Castro', direccion: 'Av. Boyacá #63-20', zona: 'bogota', telefono: '3112223344', cobro: 61500, notas: 'Llamar antes de llegar', estado: 'por_recoger',
-      historial: [['por_recoger', '09:18']] },
-    { id: 'p6', codigo: 'LOE-0001040', nombre: 'Paula Medina', direccion: 'Calle 45 #22-10', zona: 'bogota', telefono: '3019876543', cobro: 19900, notas: '', estado: 'no_entregado', motivo: 'no_contesta',
-      historial: [['por_recoger', '07:50'], ['recogido', '08:10'], ['en_camino', '08:15'], ['no_entregado', '08:48']] },
-  ];
-  // Pedidos de otros repartidores (solo los conoce el admin)
-  const EXTRAS = [
-    { id: 'x1', codigo: 'LOE-0001030', nombre: 'Carolina Vega', direccion: 'Cra 7 #116-40, Usaquén', zona: 'bogota', telefono: '3108887766', cobro: 52300, notas: '', estado: 'entregado', repartidor: 'r2', comercio: 'Moda Kira',
-      historial: [['por_recoger', '07:30'], ['recogido', '07:55'], ['en_camino', '08:05'], ['entregado', '08:40']] },
-    { id: 'x2', codigo: 'LOE-0001031', nombre: 'Felipe Rojas', direccion: 'Cl 127 #45-12, Suba', zona: 'bogota', telefono: '3157774411', cobro: 18500, notas: 'Apto 1204', estado: 'en_camino', repartidor: 'r2', comercio: 'Moda Kira',
-      historial: [['por_recoger', '07:40'], ['recogido', '08:00'], ['en_camino', '09:10']] },
-    { id: 'x3', codigo: 'LOE-0001032', nombre: 'Natalia Cruz', direccion: 'Calle 3 #12-08', zona: 'funza', telefono: '3014445566', cobro: 0, notas: '', estado: 'por_recoger', repartidor: 'r2', comercio: 'Moda Kira',
-      historial: [['por_recoger', '09:20']] },
-    { id: 'x4', codigo: 'LOE-0001033', nombre: 'Jorge Peña', direccion: 'Cra 68 #24-56, Kennedy', zona: 'bogota', telefono: '3209991122', cobro: 24800, notas: '', estado: 'recogido', repartidor: 'r3', comercio: 'Café Origen',
-      historial: [['por_recoger', '08:30'], ['recogido', '09:02']] },
-    { id: 'x5', codigo: 'LOE-0001034', nombre: 'Lina Morales', direccion: 'Cl 100 #15-30, Usaquén', zona: 'bogota', telefono: '3113332211', cobro: 37500, notas: 'Oficina 402', estado: 'entregado', repartidor: 'r3', comercio: 'Café Origen',
-      historial: [['por_recoger', '07:15'], ['recogido', '07:35'], ['en_camino', '07:40'], ['entregado', '08:12']] },
-  ];
+  const KEY = 'loentrego-pedidos-v3';          // v3: sin datos de ejemplo (lo guardado antes se ignora)
+  const EXTRAS_KEY = 'loentrego-pedidos-extras-v3';
+  const SEED = [];     // sin pedidos de ejemplo
+  const EXTRAS = [];
 
   // Pedidos guardados con el formato viejo (LE-1042) pasan a 3 letras + 7 números (LOE-0001042)
   const migrarCodigo = (o) => (o && /^LE-\d+$/.test(o.codigo) ? { ...o, codigo: 'LOE-' + o.codigo.slice(3).padStart(7, '0') } : o);
@@ -206,7 +172,8 @@
   function renderResumen() {
     const all = store.all();
     const by = (f) => all.filter(f);
-    const [f, txt, corto] = PERIODOS[resPeriodo];
+    const [, txt, corto] = PERIODOS[resPeriodo];
+    const f = resPeriodo === 'hoy' ? 1 : 0;   // sin la API no hay histórico: no se inventan cifras
     $('#res-periodo-txt').textContent = txt;
     const k = {
       total: all.length * f,
@@ -249,7 +216,9 @@
         <span class="rt-side"><b>${done}/${mine.length}</b><small>${money(cash)}</small></span>
       </li>`;
     }).join('');
-    $('#riders-today').innerHTML = filasRep + filasRep.replace(/<li class="rt-row">/g, '<li class="rt-row" aria-hidden="true">');
+    $('#riders-today').innerHTML = filasRep
+      ? filasRep + filasRep.replace(/<li class="rt-row">/g, '<li class="rt-row" aria-hidden="true">')
+      : '<li class="rt-vacio">Aún no hay repartidores. Llegan cuando se registren con un enlace de Enlaces.</li>';
 
     $$('.corredor').forEach((c) => { const n = c.firstElementChild.children.length / 2; c.style.setProperty('--dur', `${Math.max(14, n * 3.2)}s`); });
     renderSolicitudes();
@@ -447,14 +416,8 @@
   // ---------- Estadísticas: utilidades compartidas (Repartidores y Comercios) ----------
   //  Las cifras de hoy salen de los pedidos; el histórico de la semana es de ejemplo
   //  (determinístico por id) hasta tener el backend.
-  const COMERCIOS = [
-    { id: 'tienda-central', nombre: 'Tienda Central', categoria: 'Tienda de barrio', celular: '3001112233', zona: 'Chapinero', desde: 'mar 2024' },
-    { id: 'moda-kira', nombre: 'Moda Kira', categoria: 'Ropa y accesorios', celular: '3154448899', zona: 'Usaquén', desde: 'jul 2023' },
-    { id: 'cafe-origen', nombre: 'Café Origen', categoria: 'Café y tostado', celular: '3205557711', zona: 'Teusaquillo', desde: 'ene 2025' },
-    { id: 'libreria-paramo', nombre: 'Librería Páramo', categoria: 'Libros', celular: '3016663322', zona: 'La Candelaria', desde: 'sep 2024' },
-    { id: 'verde-market', nombre: 'Verde Market', categoria: 'Mercado orgánico', celular: '3127774455', zona: 'Funza', desde: 'may 2025' },
-  ];
-  const comercioDe = (o) => o.comercio || 'Tienda Central';
+  const COMERCIOS = [];   // llegan de GET /api/admin/comercios
+  const comercioDe = (o) => o.comercio || '';
   const semilla = (txt) => { let h = 2166136261; for (const c of String(txt)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => ((h = Math.imul(h ^ (h >>> 13), 1274126177)) >>> 0) / 4294967296; };
   const DIAS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
   function semana(id, base) {
@@ -487,6 +450,8 @@
   let stPeriodo = 'dia';
   function enPeriodo(id, base, hoy) {
     if (stPeriodo === 'dia') return hoy;
+    // sin la API no hay histórico: no se inventan cifras
+    return { total: 0, entregados: 0, novedades: 0, curso: 0, efectividad: null, tiempo: null, cobrado: 0, porCobrar: hoy.porCobrar, ticket: 0 };
     const r = semilla(id + ':' + stPeriodo);
     const total = Math.round(base * PERIODOS_ST[stPeriodo][2] * (0.85 + r() * 0.3));
     const efectividad = 86 + Math.round(r() * 12);

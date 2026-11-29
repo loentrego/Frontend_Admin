@@ -6,7 +6,8 @@ UI aparte del panel de operación (`Pages/paneladmin.html`): su propio HTML, est
 |---|---|
 | `panel.html` + `sistema.js` + `sistema.css` | El panel. |
 
-Cuentas de prueba (temporales, sin backend): `sistema` / `sistema123` entra aquí; `admin` / `admin123` entra al panel de operación.
+
+Entra el usuario técnico (`tecnico`), desde el mismo login del admin; en el panel admin tiene el acceso **Sistema**.
 
 ## Secciones
 

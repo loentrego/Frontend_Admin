@@ -2,11 +2,9 @@
 (() => {
   'use strict';
 
-  // ⚠️ TEMPORAL: cuentas de prueba mientras no hay backend. QUITAR al conectar los endpoints.
-  // Un solo login: según el rol de la cuenta va al panel de operación o al panel de sistema.
+  // Mientras no hay backend, la única cuenta es el usuario técnico. Con la API, el login será
+  // POST /api/login y llevará a cada quien a su panel según su rol.
   const CUENTAS = {
-    admin: { password: 'admin123', token: 'demo-admin', destino: 'Pages/paneladmin.html' },
-    sistema: { password: 'sistema123', token: 'demo-sistema', destino: 'sistema/panel.html' },
     // Usuario técnico: entra al panel admin y también al de sistema. Su clave NO está aquí:
     // solo el hash sha256('loentrego-verifica:' + clave), el mismo de la página de acceso técnico.
     tecnico: { hash: '17f158cab1762e7a90df354f71ec388a0c6b91cae11855b4ff3c61ffa498f878', token: 'demo-tecnico', destino: 'Pages/paneladmin.html' },

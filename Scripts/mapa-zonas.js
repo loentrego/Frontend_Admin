@@ -15,7 +15,7 @@
 //  No se rastrea la ubicación de los repartidores: el mapa solo muestra
 //  zonas asignadas y la demanda de pedidos.
 //
-//  ⚠️ Las cifras de pedidos son DATOS DE EJEMPLO hasta tener el backend.
+//  Sin datos de ejemplo: la demanda y los repartidores llegan de la API.
 // =====================================================================
 (() => {
   'use strict';
@@ -57,16 +57,9 @@
     return (a || areas[0] || { id: 1 }).id;
   };
 
-  // ---------- Demanda de ejemplo por localidad: [pedidos hoy, minutos promedio] ----------
-  const DEMANDA = {
-    'bogota-chapinero': [64, 38], 'bogota-usaquen': [58, 41], 'bogota-suba': [52, 47], 'bogota-kennedy': [46, 52], 'bogota-engativa': [41, 44],
-    'bogota-barrios-unidos': [30, 36], 'bogota-teusaquillo': [26, 33], 'bogota-fontibon': [22, 39], 'bogota-bosa': [21, 55], 'bogota-puente-aranda': [18, 35],
-    'bogota-rafael-uribe-uribe': [14, 49], 'bogota-ciudad-bolivar': [12, 58], 'bogota-santa-fe': [11, 37], 'bogota-san-cristobal': [10, 51], 'bogota-los-martires': [9, 34],
-    'bogota-tunjuelito': [9, 46], 'bogota-antonio-narino': [8, 36], 'bogota-la-candelaria': [6, 31], 'bogota-usme': [6, 61],
-    'funza-cuadrante-1': [6, 33], 'funza-cuadrante-2': [4, 35], 'funza-cuadrante-3': [5, 34], 'funza-cuadrante-4': [2, 36], 'funza-zona-rural': [1, 48],
-    'soacha-comuna-1-compartir': [8, 54], 'soacha-comuna-2-centro': [7, 50], 'soacha-comuna-3-la-despensa': [6, 52], 'soacha-comuna-4-cazuca': [3, 63],
-    'soacha-comuna-5-san-mateo': [5, 55], 'soacha-comuna-6-san-humberto': [4, 57], 'soacha-corregimientos-rural': [1, 70],
-  };
+  // ---------- Demanda por localidad: [pedidos hoy, minutos promedio] ----------
+  // Sin datos de ejemplo: llegará de la API (pedidos por localidad). Mientras tanto, vacía.
+  const DEMANDA = {};
 
   // ---------- Zonas de reparto iniciales ----------
   const SEMILLAS = [

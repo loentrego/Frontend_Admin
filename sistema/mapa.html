@@ -27,7 +27,7 @@
   <header class="topbar">
     <div class="topbar-title">
       <h1>Mapa de zonas y áreas</h1>
-      <small>Panel de sistema · los repartidores y la demanda son de ejemplo</small>
+      <small>Panel de sistema</small>
     </div>
     <a class="mz-volver" href="panel.html#estado">← Panel de sistema</a>
   </header>
@@ -112,14 +112,11 @@
 </main>
 
 <script>
-  // Repartidores de ejemplo (los mismos ids del panel admin) hasta tener /api/repartidores
-  window.LEAdmin = { riders: [
-    { id: 'r1', nombre: 'Camilo Restrepo' }, { id: 'r2', nombre: 'Laura Jiménez' }, { id: 'r3', nombre: 'Andrés Torres' },
-    { id: 'r4', nombre: 'Juliana Pardo' }, { id: 'r5', nombre: 'Mateo Rincón' }, { id: 'r6', nombre: 'Diana Salazar' }, { id: 'r7', nombre: 'Kevin Castaño' },
-  ] };
+  // Los repartidores llegan de la API (GET /api/admin/repartidores); sin ella, ninguno
+  window.LEAdmin = { riders: [] };
 </script>
 <script src="../Scripts/vendor/polygon-clipping.min.js"></script>
-<script src="../Scripts/mapa-zonas.js?v=33"></script>
+<script src="../Scripts/mapa-zonas.js?v=34"></script>
 <script>window.LEMapa.montar({ areas: true });</script>
 </body>
 </html>
