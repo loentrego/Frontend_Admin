@@ -96,7 +96,7 @@ INSERT INTO zonas (id, nombre, area_id, repartidor_id, capacidad_diaria, contorn
 VALUES ($1, $2, $3, $4, $5, ST_Multi(ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON($6), 4326))))
 ON CONFLICT (id) DO UPDATE SET
   nombre = EXCLUDED.nombre, area_id = EXCLUDED.area_id, repartidor_id = EXCLUDED.repartidor_id,
-  capacidad_diaria = EXCLUDED.capacidad_diaria, contorno = EXCLUDED.contorno, archivado_en = NULL;
+  capacidad_diaria = EXCLUDED.capacidad_diaria, contorno = EXCLUDED.contorno;
 ```
 
 Aquí `$6` es `feature.geometry` en texto JSON. Para devolverla al panel: `ST_AsGeoJSON(contorno)`.

@@ -46,9 +46,9 @@
   };
   const MUNICIPIOS = { bogota: 'Bogotá', funza: 'Funza', soacha: 'Soacha' };
   const AREAS_INICIALES = () => [
-    { id: 'bogota', nombre: 'Bogotá', departamento: 'Bogotá D.C.', tarifa: TARIFA_BASE, activa: true },
-    { id: 'funza', nombre: 'Funza', departamento: 'Cundinamarca', tarifa: TARIFA_BASE, activa: true },
-    { id: 'soacha', nombre: 'Soacha', departamento: 'Cundinamarca', tarifa: TARIFA_BASE, activa: true },
+    { id: 'bogota', nombre: 'Bogotá', tarifa: TARIFA_BASE, activa: true },
+    { id: 'funza', nombre: 'Funza', tarifa: TARIFA_BASE, activa: true },
+    { id: 'soacha', nombre: 'Soacha', tarifa: TARIFA_BASE, activa: true },
   ].map((a) => ({ ...a, partes: [COBERTURA[a.id].map(([la, lo]) => [lo, la])] }));
 
   // ---------- Demanda de ejemplo por localidad: [pedidos hoy, minutos promedio] ----------
@@ -323,7 +323,7 @@
   function areasGeoJSON() {
     return {
       type: 'FeatureCollection', name: 'areas_loentrego',
-      features: areas.map((a) => ({ type: 'Feature', id: a.id, properties: { id: a.id, nombre: a.nombre, departamento: a.departamento, tarifa: Number(a.tarifa) || 0, activa: a.activa !== false }, geometry: geometria(a) })),
+      features: areas.map((a) => ({ type: 'Feature', id: a.id, properties: { id: a.id, nombre: a.nombre, tarifa: Number(a.tarifa) || 0, activa: a.activa !== false }, geometry: geometria(a) })),
     };
   }
   function areasDeGeoJSON(gj) {
@@ -338,7 +338,7 @@
       let id = slug(p.id ?? f.id ?? p.nombre ?? p.name ?? `area-${n + 1}`);
       while (usados.has(id)) id += '-2';
       usados.add(id);
-      salida.push({ id, nombre: String(p.nombre || p.name || `Área ${n + 1}`), departamento: String(p.departamento || 'Cundinamarca'), tarifa: Math.max(0, Math.round(Number(p.tarifa ?? TARIFA_BASE)) || 0), activa: p.activa !== false, partes });
+      salida.push({ id, nombre: String(p.nombre || p.name || `Área ${n + 1}`), tarifa: Math.max(0, Math.round(Number(p.tarifa ?? TARIFA_BASE)) || 0), activa: p.activa !== false, partes });
     });
     if (!salida.length) throw new Error('No se encontró ningún área válida en el archivo.');
     return salida;
@@ -404,7 +404,7 @@
 VALUES (${sqlTexto(p.id)}, ${sqlTexto(p.nombre)}, ${sqlTexto(p.area_id)}, ${p.repartidor_id ? sqlTexto(p.repartidor_id) : 'NULL'}, ${p.capacidad_diaria},
   ST_Multi(ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON(${sqlTexto(JSON.stringify(f.geometry))}), 4326))))
 ON CONFLICT (id) DO UPDATE SET nombre = EXCLUDED.nombre, area_id = EXCLUDED.area_id, repartidor_id = EXCLUDED.repartidor_id,
-  capacidad_diaria = EXCLUDED.capacidad_diaria, contorno = EXCLUDED.contorno, archivado_en = NULL;`;
+  capacidad_diaria = EXCLUDED.capacidad_diaria, contorno = EXCLUDED.contorno;`;
     });
     return `-- LoEntrego · Zonas para PostGIS (generado desde el panel admin, ${fecha})
 -- Carga en la tabla "zonas" de la base (tecnico_loentrego/db/esquema.sql).
@@ -423,10 +423,10 @@ COMMIT;
     const fecha = new Date().toISOString().slice(0, 10);
     const filas = areasGeoJSON().features.map((f) => {
       const p = f.properties;
-      return `INSERT INTO areas (id, nombre, departamento, tarifa, activa, contorno)
-VALUES (${sqlTexto(p.id)}, ${sqlTexto(p.nombre)}, ${sqlTexto(p.departamento)}, ${p.tarifa}, ${p.activa},
+      return `INSERT INTO areas (id, nombre, tarifa, activa, contorno)
+VALUES (${sqlTexto(p.id)}, ${sqlTexto(p.nombre)}, ${p.tarifa}, ${p.activa},
   ST_Multi(ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON(${sqlTexto(JSON.stringify(f.geometry))}), 4326))))
-ON CONFLICT (id) DO UPDATE SET nombre = EXCLUDED.nombre, departamento = EXCLUDED.departamento, tarifa = EXCLUDED.tarifa,
+ON CONFLICT (id) DO UPDATE SET nombre = EXCLUDED.nombre, tarifa = EXCLUDED.tarifa,
   activa = EXCLUDED.activa, contorno = EXCLUDED.contorno;`;
     });
     return `-- LoEntrego · Áreas de cobertura para PostGIS (generado desde el panel de sistema, ${fecha})
@@ -868,7 +868,7 @@ COMMIT;
       const n = zonas.filter((z) => z.municipio === a.id).length, act = elegida === i;
       return `<li><button type="button" class="mz-fila${act ? ' activa' : ''}" data-mz-area="${i}" aria-pressed="${act}">
         <span class="mz-fila-top"><b><i class="mz-punto" style="--c:${a.activa === false ? '#FF6B83' : '#B5DB2E'}"></i>${esc(a.nombre)}</b>${a.activa === false ? '<span class="mz-nivel" data-nivel="caliente">Inactiva</span>' : ''}</span>
-        <span class="mz-fila-datos"><span>${pesos(a.tarifa)}</span><span>${n} zona${n === 1 ? '' : 's'}</span><span>${areaKm2(a).toFixed(0)} km²</span><span>${esc(a.departamento)}</span></span>
+        <span class="mz-fila-datos"><span>${pesos(a.tarifa)}</span><span>${n} zona${n === 1 ? '' : 's'}</span><span>${areaKm2(a).toFixed(0)} km²</span></span>
       </button></li>`;
     }).join('') : '<li class="mz-vacio">No hay áreas. Crea una con <b>+ Nueva área</b>.</li>';
   }
@@ -934,7 +934,6 @@ COMMIT;
         <p class="mz-vacio">Arrastra los puntos blancos para mover el límite, o los pequeños para agregar uno. Doble clic en un punto lo quita. Las áreas vecinas se adaptan solas.</p>
         <form class="mz-form" data-mz-form="area">
           <label class="ancho"><span>Nombre</span><input name="nombre" value="${esc(a.nombre)}" required maxlength="40"></label>
-          <label class="ancho"><span>Departamento</span><input name="departamento" value="${esc(a.departamento)}" required maxlength="40"></label>
           <label class="ancho"><span>Tarifa del envío (pesos)</span><input name="tarifa" type="number" min="0" step="500" value="${Number(a.tarifa) || 0}"></label>
           <label class="ancho mz-check"><input type="checkbox" name="activa" ${a.activa === false ? '' : 'checked'}><span>Activa: hay cobertura y se reciben pedidos</span></label>
         </form>
@@ -942,7 +941,7 @@ COMMIT;
       return;
     }
     box.innerHTML = `
-      <header class="mz-det-cab"><div><small>Área de cobertura · ${esc(a.departamento)}</small><h3>${esc(a.nombre)}</h3></div>${a.activa === false ? '<span class="mz-nivel" data-nivel="caliente">Inactiva</span>' : ''}
+      <header class="mz-det-cab"><div><small>Área de cobertura</small><h3>${esc(a.nombre)}</h3></div>${a.activa === false ? '<span class="mz-nivel" data-nivel="caliente">Inactiva</span>' : ''}
         <button type="button" class="mz-cerrar" data-mz-accion="cerrar" aria-label="Cerrar detalle">×</button></header>
       <dl class="mz-det-datos">
         <div data-tono="lima"><dt>Tarifa</dt><dd>${pesos(a.tarifa)}</dd></div><div data-tono="ambar"><dt>Zonas</dt><dd>${suyas.length}</dd></div><div data-tono="lavanda"><dt>Área</dt><dd>${areaKm2(a).toFixed(0)}<small> km²</small></dd></div>
@@ -1240,13 +1239,13 @@ COMMIT;
     if (autoCruce(dibujo)) { aviso('El contorno se cruza consigo mismo. Quita el último punto y vuelve a marcarlo.', 'error'); return; }
     let n = areas.length + 1;
     while (areas.some((a) => a.id === `area-${n}`)) n++;
-    const nueva = { id: `area-${n}`, nombre: `Área ${n}`, departamento: 'Cundinamarca', tarifa: TARIFA_BASE, activa: true, partes: [dibujo.map((q) => [...q])] };
+    const nueva = { id: `area-${n}`, nombre: `Área ${n}`, tarifa: TARIFA_BASE, activa: true, partes: [dibujo.map((q) => [...q])] };
     areas.push(nueva);
     pegarVecinas(nueva); recortarVecinas(nueva);
     dibujo = [];
     elegida = areas.indexOf(nueva);
     cambiarModo('editar'); guardar(); pintarDetalle(); arrancar();
-    aviso('Área creada. Ponle nombre, departamento y tarifa; el código (<code>' + esc(nueva.id) + '</code>) es el que usan las zonas.');
+    aviso('Área creada. Ponle nombre y tarifa; el código (<code>' + esc(nueva.id) + '</code>) es el que usan las zonas.');
   }
   function cerrarDibujo() {
     if (tipo === 'areas') { cerrarArea(); return; }
@@ -1360,7 +1359,6 @@ COMMIT;
       if (fa && elegida !== null && tipo === 'areas') {
         const a = areas[elegida];
         a.nombre = fa.nombre.value.trim() || a.nombre;
-        a.departamento = fa.departamento.value.trim() || a.departamento;
         a.tarifa = Math.max(0, Math.round(Number(fa.tarifa.value) || 0));
         fa.tarifa.value = a.tarifa;
         a.activa = fa.activa.checked;
