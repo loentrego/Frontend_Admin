@@ -28,7 +28,8 @@
   const esSistema = (yo) => yo && (yo.rol === 'sistema' || yo.acceso_sistema === true);
 
   // Protege una página: sin sesión vuelve al login. Devuelve una promesa con "quién soy".
-  function proteger({ sistema = false } = {}) {
+  const mostrar = () => { document.documentElement.style.visibility = ''; };
+  function proteger({ sistema = false, mostrar: verYa = true } = {}) {
     if (!real) {
       const tk = localStorage.getItem('auth_token');
       const ok = sistema ? ['demo-sistema', 'demo-tecnico'].includes(tk) : !!tk;
@@ -39,7 +40,7 @@
     document.documentElement.style.visibility = 'hidden';   // no mostrar nada hasta saber quién es
     return pedir('GET', '/api/yo').then((yo) => {
       if (sistema && !esSistema(yo)) { location.replace(raiz + 'Pages/paneladmin.html'); return new Promise(() => {}); }
-      document.documentElement.style.visibility = '';
+      if (verYa) mostrar();
       return yo;
     }).catch(() => { location.replace(login); return new Promise(() => {}); });
   }
@@ -50,5 +51,5 @@
     location.replace(login);
   }
 
-  window.LESesion = { real, pedir, proteger, salir, esSistema, login };
+  window.LESesion = { real, pedir, proteger, salir, esSistema, login, mostrar };
 })();

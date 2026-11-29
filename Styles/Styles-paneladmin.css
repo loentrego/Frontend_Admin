@@ -1354,3 +1354,7 @@ body[data-vista="mapa"] .topbar h1 { font-size: 1.375rem; }
 
 /* Sin repartidores todavía */
 .rt-vacio { list-style: none; padding: 2.5rem 1rem; text-align: center; color: var(--muted); font-size: .875rem; }
+.menu-sistema:not([hidden]) { display: grid; place-items: center; text-decoration: none; color: inherit; }
+/* Lista vacía: sin animación ni desvanecido (el mensaje se lee completo) */
+.corredor:has(.rt-vacio) { -webkit-mask: none; mask: none; height: auto; }
+.corredor:has(.rt-vacio) > ul, .corredor:has(.rt-vacio) > ol { animation: none; }

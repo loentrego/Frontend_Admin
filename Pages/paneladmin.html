@@ -9,10 +9,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../Styles/Styles-paneladmin.css?v=39">
+<link rel="stylesheet" href="../Styles/Styles-paneladmin.css?v=41">
 <script>(function(){var t=localStorage.getItem('loentrego-admin-tema')||'auto';document.documentElement.dataset.tema=t;})();</script>
-<script src="../Scripts/sesion.js?v=1"></script>
-<script>window.LEYo = LESesion.proteger();</script>
+<script src="../Scripts/sesion.js?v=2"></script>
+<script>window.LEYo = LESesion.proteger({ mostrar: false });   /* se muestra cuando el panel ya tiene los datos */</script>
 <link rel="icon" href="../img/icons/icon-192.png">
 </head>
 <body>
@@ -58,11 +58,6 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v.01M18 14.5v.01"/></svg>
         <span>Liquidación</span>
       </a>
-      <a href="../sistema/panel.html" class="nav-sistema" hidden>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
-        <span>Sistema</span>
-      </a>
-      <script>/* solo quien tiene acceso de sistema ve el panel de sistema */ (function (a) { LEYo.then(function (yo) { a.hidden = !LESesion.esSistema(yo); }); })(document.currentScript.previousElementSibling);</script>
     </nav>
 
   </aside>
@@ -90,12 +85,13 @@
           <div class="profile">
             <span class="avatar lg" data-admin-initials></span>
             <b data-admin-name="full"></b>
-            <small>Administrador general</small>
+            <small data-admin-rol></small>
           </div>
           <dl class="data">
-            <div><dt>Correo</dt><dd>fernando@loentrego.com</dd></div>
-            <div><dt>Celular</dt><dd>300 123 4567</dd></div>
+            <div><dt>Correo</dt><dd data-admin-correo></dd></div>
+            <div><dt>Celular</dt><dd data-admin-celular></dd></div>
           </dl>
+          <a class="btn-ghost menu-sistema" href="../sistema/panel.html" hidden>Panel de sistema</a>
           <p class="tema-tit">Apariencia</p>
           <div class="seg tema-seg" role="radiogroup" aria-label="Tema">
             <button type="button" role="radio" data-action="tema" data-tema="claro" aria-checked="false">Claro</button>
@@ -307,6 +303,6 @@
 
 <script src="../Scripts/vendor/polygon-clipping.min.js"></script>
 <script src="../Scripts/mapa-zonas.js?v=35"></script>
-<script src="../Scripts/Scripts-paneladmin.js?v=27"></script>
+<script src="../Scripts/Scripts-paneladmin.js?v=28"></script>
 </body>
 </html>

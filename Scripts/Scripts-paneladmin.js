@@ -915,7 +915,7 @@
   const fechaCorta = (iso) => new Date(iso).toLocaleDateString('es-CO', { month: 'short', year: 'numeric' });
   async function cargarDatos() {
     const yo = await window.LEYo;
-    Object.assign(ADMIN, { nombre: yo.nombre, correo: yo.correo || '', celular: yo.celular ? phone(yo.celular) : '', rol: LESesion.esSistema(yo) ? 'Admin técnico' : 'Admin' });
+    Object.assign(ADMIN, { nombre: yo.nombre, correo: yo.correo || '', celular: yo.celular ? phone(yo.celular) : '', rol: LESesion.esSistema(yo) ? 'Admin técnico' : 'Admin', sistema: LESesion.esSistema(yo) });
     if (!API) return;
     const [reps, coms, sols] = await Promise.all([
       LESesion.pedir('GET', '/api/admin/repartidores'), LESesion.pedir('GET', '/api/admin/comercios'), LESesion.pedir('GET', '/api/admin/solicitudes?estado=nueva')]);
@@ -928,10 +928,15 @@
     try { await cargarDatos(); } catch (e) { toast(`No se pudieron cargar los datos: ${e.message}`, 'error'); }
     $$('[data-admin-name]').forEach((el) => { el.textContent = el.dataset.adminName === 'first' ? ADMIN.nombre.split(' ')[0] : ADMIN.nombre; });
     $$('[data-admin-initials]').forEach((el) => { el.textContent = initials(ADMIN.nombre); });
+    $$('[data-admin-rol]').forEach((el) => { el.textContent = ADMIN.rol; });
+    $$('[data-admin-correo]').forEach((el) => { el.textContent = ADMIN.correo || '—'; });
+    $$('[data-admin-celular]').forEach((el) => { el.textContent = ADMIN.celular || '—'; });
+    const ms = $('.menu-sistema'); if (ms) ms.hidden = !ADMIN.sistema;
     $('#search').addEventListener('input', () => { buscar(); if (view === 'pedidos') renderPedidos(); });
     $('#search').addEventListener('focus', buscar);
     aplicarTema(localStorage.getItem('loentrego-admin-tema') || 'auto');
     window.addEventListener('hashchange', () => go(location.hash.slice(1), { push: false }));
     go(location.hash.slice(1) || 'resumen', { push: false });
+    LESesion.mostrar();
   });
 })();
