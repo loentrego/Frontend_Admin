@@ -399,7 +399,7 @@
       <p class="label">Datos</p>
       <dl class="data">
         <div><dt>Recibe</dt><dd>${esc(o.nombre)} · <a href="tel:+57${o.telefono}">${phone(o.telefono)}</a></dd></div>
-        <div><dt>Comercio</dt><dd>${esc(o.comercio || 'Tienda Central')}</dd></div>
+        <div><dt>Comercio</dt><dd>${esc(o.comercio || '—')}</dd></div>
         <div><dt>Notas</dt><dd>${esc(o.notas) || 'Sin notas'}</dd></div>
       </dl>`;
   }
