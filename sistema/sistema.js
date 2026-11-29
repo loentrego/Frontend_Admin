@@ -43,7 +43,7 @@
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 4000);
     try {
       const r = await fetch(ruta, { method: metodo, signal: ctl.signal, credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('auth_token')}` },
+        headers: { 'Content-Type': 'application/json' },
         body: cuerpo ? JSON.stringify(cuerpo) : undefined });
       if (r.status === 401) { salir(); throw new Error('Sesión vencida'); }
       const j = await r.json().catch(() => ({}));
@@ -223,7 +223,8 @@
     e.servicios.filter((s) => !s.activo).forEach((s) => alertas.push(['fail', `${s.nombre} está detenido.`]));
     if (discoPct >= 80) alertas.push(['warn', `El disco va en ${fmt(discoPct)} %.`]);
     if (ramPct >= 85) alertas.push(['warn', `La memoria va en ${fmt(ramPct)} %.`]);
-    e.certificados.filter((c) => dias(c.vence) <= 15).forEach((c) => alertas.push(['warn', `El certificado HTTPS de ${c.dominio} vence en ${dias(c.vence)} días.`]));
+    e.certificados.filter((c) => !c.vence).forEach((c) => alertas.push(['warn', `No se pudo leer el certificado HTTPS de ${c.dominio}.`]));
+    e.certificados.filter((c) => c.vence && dias(c.vence) <= 15).forEach((c) => alertas.push(['warn', `El certificado HTTPS de ${c.dominio} vence en ${dias(c.vence)} días.`]));
     if (!e.respaldo || (Date.now() - new Date(e.respaldo.fecha)) > 26 * 3600000) alertas.push(['warn', 'No hay respaldo de la base en las últimas 26 horas.']);
     e.sitios.filter((s) => s.mantenimiento).forEach((s) => alertas.push(['info', `${s.dominio} está en mantenimiento.`]));
     e.sitios.filter((s) => !s.mantenimiento && s.http >= 500).forEach((s) => alertas.push(['fail', `${s.dominio} responde ${s.http}.`]));
@@ -370,7 +371,7 @@
           <ul class="filas compactas">${rs.respaldos.map((x) => `<li><span class="punto ${x.ok ? 'ok' : 'fail'}"></span><span class="fila-main"><b>${fecha(x.fecha)}</b></span><span class="fila-lado mono">${bytes(x.bytes)}</span></li>`).join('')}</ul>
         </article>
         <article class="caja"><header><h2>Certificados HTTPS</h2><small>Let's Encrypt · se renuevan solos</small></header>
-          <ul class="filas">${e.certificados.map((c) => { const d = dias(c.vence); return `<li><span class="punto ${d <= 7 ? 'fail' : d <= 20 ? 'warn' : 'ok'}"></span><span class="fila-main"><b>${esc(c.dominio)}</b><small>Vence el ${fecha(c.vence, false)}</small></span><span class="fila-lado"><span><b>${d}</b> días</span></span></li>`; }).join('')}</ul>
+          <ul class="filas">${e.certificados.map((c) => { if (!c.vence) return `<li><span class="punto warn"></span><span class="fila-main"><b>${esc(c.dominio)}</b><small>No se pudo leer</small></span></li>`; const d = dias(c.vence); return `<li><span class="punto ${d <= 7 ? 'fail' : d <= 20 ? 'warn' : 'ok'}"></span><span class="fila-main"><b>${esc(c.dominio)}</b><small>Vence el ${fecha(c.vence, false)}</small></span><span class="fila-lado"><span><b>${d}</b> días</span></span></li>`; }).join('')}</ul>
           <p class="sub">Certbot intenta renovar 30 días antes. Si alguno baja de 20 días, algo falló en la renovación.</p>
         </article>
       </div>`;
@@ -405,6 +406,7 @@
   };
 
   // Administradores: quiénes tienen cuenta y enlaces para crear nuevas (un uso, 24 h)
+  const urlsNuevas = new Map();   // id del enlace → URL (solo en esta pestaña, justo después de crearlo)
   const urlRegistroAdmin = (token) => (/github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname)
     ? `https://loentrego.github.io/Frontend_Links/form%20admin/?t=${token}`
     : `https://loentrego.com/registro-admin?t=${token}`);
@@ -417,20 +419,21 @@
           <p class="sub">Genera un enlace y envíaselo a la persona. Con él llena el formulario de registro y crea su propio usuario y contraseña. Sirve <b>una sola vez</b> y vence en <b>24 horas</b>.</p>
           <form id="form-admin" class="formulario">
             <label class="campo"><span>¿Para quién es? (solo para ti)</span><input type="text" name="nota" maxlength="60" placeholder="Ej. Laura, coordinadora de operación"></label>
+            ${(r.logisticas || []).length ? `<label class="campo"><span>Logística</span><select name="logistica_id">${r.logisticas.map((l) => `<option value="${l.id}">${esc(l.nombre)}</option>`).join('')}</select></label>` : ''}
             <div class="acciones"><button type="submit" class="btn-primario">Generar enlace</button></div>
           </form>
         </article>
         <article class="caja"><header><h2>Enlaces vigentes</h2><small>Sin usar</small></header>
-          ${r.enlaces.length ? `<ul class="filas">${r.enlaces.map((x) => `<li class="enlace">
+          ${r.enlaces.length ? `<ul class="filas">${r.enlaces.map((x) => { const url = x.url || urlsNuevas.get(x.id) || (x.token ? urlRegistroAdmin(x.token) : ''); return `<li class="enlace">
             <span class="punto info"></span>
-            <span class="fila-main"><b>${esc(x.nota || 'Sin nota')}</b><code class="url" title="${esc(urlRegistroAdmin(x.token))}">${esc(urlRegistroAdmin(x.token))}</code><small>Vence ${fecha(x.vence)}</small></span>
-            <span class="fila-lado"><button type="button" class="btn-sec sm" data-accion="copiar-enlace" data-url="${esc(urlRegistroAdmin(x.token))}">Copiar</button><button type="button" class="btn-sec sm" data-accion="revocar-enlace" data-id="${x.id}">Anular</button></span>
-          </li>`).join('')}</ul>` : vacio('No hay enlaces sin usar.')}
+            <span class="fila-main"><b>${esc(x.nota || 'Sin nota')}${x.logistica ? ` · ${esc(x.logistica)}` : ''}</b>${url ? `<code class="url" title="${esc(url)}">${esc(url)}</code>` : '<small>El enlace solo se puede copiar al crearlo</small>'}<small>Vence ${fecha(x.vence)}</small></span>
+            <span class="fila-lado">${url ? `<button type="button" class="btn-sec sm" data-accion="copiar-enlace" data-url="${esc(url)}">Copiar</button>` : ''}<button type="button" class="btn-sec sm" data-accion="revocar-enlace" data-id="${x.id}">Anular</button></span>
+          </li>`; }).join('')}</ul>` : vacio('No hay enlaces sin usar.')}
         </article>
       </div>
       <article class="caja"><header><h2>Administradores</h2><small>Entran al panel de operación</small></header>
         <ul class="filas">${r.admins.map((x) => `<li><span class="punto ${x.estado === 'activo' ? 'ok' : 'off'}"></span>
-          <span class="fila-main"><b>${esc(x.nombre)}</b><small class="mono">${esc(x.usuario)}${x.correo ? ' · ' + esc(x.correo) : ''}</small></span>
+          <span class="fila-main"><b>${esc(x.nombre)}</b><small class="mono">${esc(x.usuario)}${x.correo ? ' · ' + esc(x.correo) : ''}${x.logistica ? ' · ' + esc(x.logistica) : ''}</small></span>
           <span class="fila-lado"><small>desde ${fecha(x.creado, false)}</small></span></li>`).join('')}</ul>
       </article>`;
   };
@@ -553,10 +556,14 @@
     if (ev.target.id === 'form-admin') {
       ev.preventDefault();
       try {
-        const r = await pedir('POST', '/api/sistema/admins/enlaces', { nota: new FormData(ev.target).get('nota').trim() });
+        const f = new FormData(ev.target);
+        const r = await pedir('POST', '/api/sistema/admins/enlaces', { nota: f.get('nota').trim(), logistica_id: Number(f.get('logistica_id')) || undefined });
+        // La API devuelve el enlace creado con su URL; el ejemplo devuelve la lista
+        const nuevo = r.url ? r : (r.enlaces || [])[r.enlaces.length - 1];
+        const url = nuevo && (nuevo.url || urlRegistroAdmin(nuevo.token));
+        if (nuevo && nuevo.url) urlsNuevas.set(nuevo.id, nuevo.url);
         await ir('admins');
-        const nuevo = r.enlaces[r.enlaces.length - 1];
-        if (nuevo) { try { await navigator.clipboard.writeText(urlRegistroAdmin(nuevo.token)); toast('Enlace generado y copiado'); } catch { toast('Enlace generado'); } }
+        if (url) { try { await navigator.clipboard.writeText(url); toast('Enlace generado y copiado'); } catch { toast('Enlace generado: cópialo de la lista'); } }
       } catch (err) { toast(err.message, 'error'); }
       return;
     }
@@ -574,11 +581,12 @@
   });
 
   function marcarTema() { const t = document.documentElement.dataset.tema; $$('button[data-tema]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tema === t))); }
-  function salir() { localStorage.removeItem('auth_token'); location.replace('../index.html'); }
+  function salir() { if (window.LESesion) LESesion.salir(); else { localStorage.removeItem('auth_token'); location.replace('../index.html'); } }
 
   // ---------------- Arranque ----------------
   async function arrancar() {
     marcarTema(); modoConexion();
+    if (window.LEYo) await window.LEYo;
     try { await pedir('GET', '/api/sistema/estado'); fuente = 'api'; }
     catch { fuente = sessionStorage.getItem(K_EJ) === '1' ? 'ejemplo' : 'sin'; }
     modoConexion();

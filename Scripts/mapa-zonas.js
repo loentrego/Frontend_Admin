@@ -299,14 +299,48 @@
     } catch { /* datos dañados */ }
     zonas = [];   // todavía no hay repartidores en la plataforma: sin zonas iniciales
   }
+  // ---------- Servidor (admin.loentrego.com): las zonas y áreas viven en la base ----------
+  const API = !!(window.LESesion && LESesion.real);
+  const TXT_GUARDA = API ? 'Se guarda en el servidor' : 'Se guarda en este navegador';
+  async function cargarDelServidor() {
+    const [reps, ar, zs] = await Promise.all([
+      LESesion.pedir('GET', '/api/admin/repartidores'), LESesion.pedir('GET', '/api/admin/areas'), LESesion.pedir('GET', '/api/admin/zonas')]);
+    window.LEAdmin = window.LEAdmin || { riders: [] };
+    const lista = window.LEAdmin.riders;
+    if (!lista.length) lista.splice(0, 0, ...reps.repartidores.filter((x) => x.estado !== 'retirado').map((x) => ({ id: x.id, nombre: x.nombre, celular: x.celular })));
+    areas = ar.features.length ? areasDeGeoJSON(ar) : [];
+    zonas = zs.features.length ? deGeoJSON(zs).zonas : [];
+  }
+  let enviando = 0, pendienteEnvio = false;
+  async function enviarAlServidor() {
+    const el = $('#mz-guardado');
+    if (enviando) { pendienteEnvio = true; return; }
+    enviando = 1;
+    if (el) { el.textContent = 'Guardando…'; el.classList.remove('ok'); }
+    try {
+      if (puedeAreas) await LESesion.pedir('PUT', '/api/sistema/areas', areasGeoJSON());
+      await LESesion.pedir('PUT', '/api/admin/zonas', aGeoJSON());
+      if (el) { el.textContent = 'Guardado en el servidor'; el.classList.add('ok'); clearTimeout(avisoGuardado); avisoGuardado = setTimeout(() => { el.classList.remove('ok'); el.textContent = TXT_GUARDA; }, 1800); }
+    } catch (e) {
+      // La base no aceptó el cambio: se muestra por qué y se vuelve a lo que hay guardado
+      aviso(`No se guardó: ${e.message}`, 'error');
+      if (el) el.textContent = 'No se guardó';
+      try { await cargarDelServidor(); elegida = null; huboCambio(); pintarDetalle(); arrancar(); } catch { /* */ }
+    } finally {
+      enviando = 0;
+      if (pendienteEnvio) { pendienteEnvio = false; enviarAlServidor(); }
+    }
+  }
+  let temporizadorEnvio = 0;
   let avisoGuardado = 0;
   function guardar() {
+    if (API) { clearTimeout(temporizadorEnvio); temporizadorEnvio = setTimeout(enviarAlServidor, 700); huboCambio(); return; }
     try {
       localStorage.setItem(CLAVE, JSON.stringify({ version: 1, actualizado: new Date().toISOString(), zonas }));
       if (puedeAreas) localStorage.setItem(CLAVE_AREAS, JSON.stringify({ version: 1, actualizado: new Date().toISOString(), areas }));
     } catch { /* modo privado */ }
     const el = $('#mz-guardado');
-    if (el) { el.textContent = 'Cambios guardados'; el.classList.add('ok'); clearTimeout(avisoGuardado); avisoGuardado = setTimeout(() => { el.classList.remove('ok'); el.textContent = 'Se guarda en este navegador'; }, 1800); }
+    if (el) { el.textContent = 'Cambios guardados'; el.classList.add('ok'); clearTimeout(avisoGuardado); avisoGuardado = setTimeout(() => { el.classList.remove('ok'); el.textContent = TXT_GUARDA; }, 1800); }
     huboCambio();
   }
 
@@ -1458,7 +1492,12 @@ COMMIT;
     if (!montado) {
       montado = true;
       canvas = $('#mz-mapa'); ctx = canvas.getContext('2d');
-      cargarAreas(); cargar();   // primero las áreas: las zonas viejas se pasan a su id
+      if (API) {
+        areas = []; zonas = [];
+        const el = $('#mz-guardado'); if (el) el.textContent = 'Cargando del servidor…';
+        cargarDelServidor().then(() => { if (el) el.textContent = TXT_GUARDA; huboCambio(); pintarPaneles(); arrancar(); })
+          .catch((e) => { aviso(`No se pudo cargar el mapa: ${e.message}`, 'error'); if (el) el.textContent = 'Sin conexión con el servidor'; });
+      } else { cargarAreas(); cargar(); }   // primero las áreas: las zonas viejas se pasan a su id
       enlazarMapa(); enlazarHerramientas();
       new ResizeObserver(() => { if (canvas.offsetParent !== null) { medir(); arrancar(); } }).observe(canvas);
       document.addEventListener('visibilitychange', arrancar);
@@ -1471,7 +1510,7 @@ COMMIT;
       fetch('../Scripts/bogota-calles.txt?v=1').then((r) => (r.ok ? r.text() : Promise.reject()))
         .then((t) => { calles = leerCalles(t); callesSucias = true; arrancar(); })
         .catch(() => { /* sin calles */ });
-      window.addEventListener('storage', (e) => {
+      if (!API) window.addEventListener('storage', (e) => {
         if (e.key === CLAVE) { cargar(); elegida = null; huboCambio(); pintarDetalle(); }
         if (e.key === CLAVE_AREAS) { cargarAreas(); if (tipo === 'areas') elegida = null; huboCambio(); pintarDetalle(); arrancar(); }
       });

@@ -2,8 +2,8 @@
 (() => {
   'use strict';
 
-  // Mientras no hay backend, la única cuenta es el usuario técnico. Con la API, el login será
-  // POST /api/login y llevará a cada quien a su panel según su rol.
+  // En el servidor real el login es POST /api/login (la base revisa la clave). Esta lista solo sirve
+  // en GitHub Pages / local, donde no hay servidor.
   const CUENTAS = {
     // Usuario técnico: entra al panel admin y también al de sistema. Su clave NO está aquí:
     // solo el hash sha256('loentrego-verifica:' + clave), el mismo de la página de acceso técnico.
@@ -51,22 +51,28 @@
 
     btn.disabled = true;
     btn.querySelector('.submit-text').textContent = 'Entrando…';
-    setTimeout(async () => {
-      const c = CUENTAS[u.toLowerCase()];
-      if (c && await claveOk(c, p)) {
-        localStorage.setItem('auth_token', c.token);
-        document.body.classList.add('leaving');
-        setTimeout(() => { window.location.href = c.destino; }, 350);
-        return;
-      }
-      // Aquí irá la llamada a la API de autenticación real (POST /api/login devuelve el rol:
-      // admin → Pages/paneladmin.html · sistema → sistema/panel.html)
-      formError.textContent = 'Usuario o contraseña incorrectos.';
+    const fallo = (msg) => {
+      formError.textContent = msg;
       btn.disabled = false;
       btn.querySelector('.submit-text').textContent = 'Entrar al panel';
       pass.value = '';
       pass.focus();
       shake();
+    };
+    const entrar = (destino) => { document.body.classList.add('leaving'); setTimeout(() => { window.location.href = destino; }, 350); };
+
+    // En admin.loentrego.com: la API real revisa la clave y abre la sesión
+    if (window.LESesion && LESesion.real) {
+      LESesion.pedir('POST', '/api/login', { usuario: u, password: p, sitio: 'admin' })
+        .then((yo) => entrar(yo.destino.replace(/^\//, '')))
+        .catch((err) => fallo(err.estado === 401 ? 'Usuario o contraseña incorrectos.' : err.message));
+      return;
+    }
+    // GitHub Pages / local (sin servidor): solo el usuario técnico, con su hash
+    setTimeout(async () => {
+      const c = CUENTAS[u.toLowerCase()];
+      if (c && await claveOk(c, p)) { localStorage.setItem('auth_token', c.token); entrar(c.destino); return; }
+      fallo('Usuario o contraseña incorrectos.');
     }, 450);
   });
 })();

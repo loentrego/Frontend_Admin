@@ -14,10 +14,10 @@
   (function () {
     var t = localStorage.getItem('loentrego-sistema-tema') || 'auto';
     document.documentElement.dataset.tema = t;
-    // Mismo login del admin: solo entra la cuenta de sistema
-    if (!['demo-sistema', 'demo-tecnico'].includes(localStorage.getItem('auth_token'))) location.replace('../index.html');
   })();
 </script>
+<script src="../Scripts/sesion.js?v=1"></script>
+<script>window.LEYo = LESesion.proteger({ sistema: true });</script>
 <link rel="icon" href="../img/icons/icon-192.png">
 </head>
 <body>
@@ -96,6 +96,6 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="sistema.js?v=3"></script>
+<script src="sistema.js?v=4"></script>
 </body>
 </html>

@@ -1,10 +1,11 @@
 // =====================================================================
 //  LoEntrego · Admin — Panel de administrador (estilo "Noche")
 //
-//  SIN DATOS DE EJEMPLO: el panel arranca vacío. Repartidores, comercios y
-//  pedidos llegarán de la API (GET /api/admin/…); mientras no esté conectada,
-//  lo que se toque solo queda en este navegador. Al conectar la API, reemplazar
-//  `store`, RIDERS y COMERCIOS por llamadas a los endpoints.
+//  SIN DATOS DE EJEMPLO. En admin.loentrego.com todo sale de la API (GET /api/admin/…):
+//  repartidores, comercios, enlaces de registro y solicitudes de "Únete".
+//  Los pedidos y la liquidación llegan con la siguiente parte de la API (necesita Google
+//  para ubicar direcciones); mientras tanto esas vistas muestran lo que hay: nada.
+//  En GitHub Pages / local (sin servidor) lo que se toque queda solo en este navegador.
 // =====================================================================
 (() => {
   'use strict';
@@ -32,7 +33,8 @@
   // El mapa de zonas usa esta lista para asignar repartidores a cada zona
   window.LEAdmin = { riders: RIDERS };
   // Quién entró (con la API saldrá de la sesión)
-  const ADMIN = { nombre: 'Equipo técnico', rol: 'Admin técnico', correo: 'tecnico@loentrego.com', celular: '300 000 0003' };
+  const API = !!(window.LESesion && LESesion.real);
+  const ADMIN = { nombre: 'Equipo técnico', rol: 'Admin', correo: '', celular: '' };   // se llena con GET /api/yo
 
   // ---------- Utilidades ----------
   const money = (n) => (Number(n) < 0 ? '−' : '') + '$' + Math.abs(Number(n || 0)).toLocaleString('es-CO');
@@ -56,6 +58,7 @@
 
   const store = {
     all() {
+      if (API) return [];   // los pedidos todavía no tienen API: no se muestran pedidos de este navegador
       let list;
       try { list = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { list = null; }
       if (!Array.isArray(list)) list = structuredClone(SEED);
@@ -71,6 +74,7 @@
       return list;
     },
     save(list, silent = false) {
+      if (API) return;
       try { localStorage.setItem(KEY, JSON.stringify(list)); } catch { /* modo privado */ }
       if (!silent) document.dispatchEvent(new CustomEvent('le:orders'));
     },
@@ -228,7 +232,8 @@
   // Llegan del formulario de loentrego.com/unete. Con el backend vendrán de GET /api/admin/solicitudes
   // (tabla solicitudes_comercio); mientras tanto se leen de este navegador. No dependen del periodo.
   const SOL_KEY = 'loentrego-admin-solicitudes';
-  const loadSol = () => { try { return JSON.parse(localStorage.getItem(SOL_KEY) || '[]'); } catch { return []; } };
+  let SOLS = [];   // en el servidor: GET /api/admin/solicitudes?estado=nueva
+  const loadSol = () => { if (API) return SOLS; try { return JSON.parse(localStorage.getItem(SOL_KEY) || '[]'); } catch { return []; } };
   const saveSol = (l) => { try { localStorage.setItem(SOL_KEY, JSON.stringify(l)); } catch { /* */ } };
   const hace = (iso) => {
     const m = Math.round((Date.now() - new Date(iso)) / 60000);
@@ -493,6 +498,7 @@
   }
   const dato = (tono, label, valor, pie = '') => `<div class="st-dato" data-tono="${tono}"><dt>${label}</dt><dd>${valor}</dd>${pie ? `<small>${pie}</small>` : ''}</div>`;
   function zonasDe(riderId) {
+    if (API) return (RIDERS.find((r) => r.id === riderId)?.zonas || []).length;
     // zonas guardadas por el mapa; si aún no se ha abierto, las iniciales (una por repartidor según el mapa)
     const INICIALES = {};
     try { const d = JSON.parse(localStorage.getItem('loentrego-admin-zonas-v2') || 'null'); return d ? d.zonas.filter((z) => (z.repartidores || []).includes(riderId)).length : (INICIALES[riderId] ?? 0); } catch { return INICIALES[riderId] ?? 0; }
@@ -556,7 +562,26 @@
   const saveLinks = (l) => { try { localStorage.setItem(LINKS_KEY, JSON.stringify(l)); } catch { /* */ } };
   const fmtDate = (iso) => new Date(iso).toLocaleString('es-CO', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 
+  let ENLACES = [];   // en el servidor: GET /api/admin/enlaces (la URL completa solo se ve al crearla)
+  function renderEnlacesApi() {
+    $$('#view-enlaces .gen .field-label, #view-enlaces .gen .input').forEach((x) => { x.hidden = true; });
+    const bc = $('#view-enlaces .btn[data-type="comercio"]');
+    if (bc) { bc.disabled = true; bc.textContent = 'Disponible cuando se conecte Google'; bc.title = 'El registro de comercios necesita ubicar la dirección con Google'; }
+    $('#links').innerHTML = ENLACES.length ? ENLACES.map((l) => `<li class="link-row">
+        <span class="badge" data-type="${l.rol}">${l.rol === 'repartidor' ? 'Repartidor' : 'Comercio'}</span>
+        ${l.url ? `<code class="link-url" title="${esc(l.url)}">${esc(l.url)}</code>` : `<span class="link-url">${esc(l.nota || 'Sin nota')} · <small>el enlace solo se puede copiar al crearlo</small></span>`}
+        <span class="link-meta">Vence ${fmtDate(l.vence)}</span>
+        <span class="pill" data-tono="ok">Sin usar</span>
+        ${l.url ? `<button type="button" class="btn-sm" data-action="copy-link" data-url="${esc(l.url)}">Copiar</button>` : ''}
+        <button type="button" class="btn-sm danger" data-action="delete-link" data-id="${l.id}" aria-label="Anular enlace">Anular</button>
+      </li>`).join('') : '<li class="empty"><span class="isotipo"></span><p>No hay enlaces sin usar. Los que ya se usaron o vencieron desaparecen solos.</p></li>';
+  }
+  async function cargarEnlaces() {
+    const conUrl = new Map(ENLACES.filter((l) => l.url).map((l) => [l.id, l.url]));
+    ENLACES = (await LESesion.pedir('GET', '/api/admin/enlaces')).enlaces.map((l) => ({ ...l, url: conUrl.get(l.id) }));
+  }
   function renderEnlaces() {
+    if (API) { renderEnlacesApi(); cargarEnlaces().then(renderEnlacesApi).catch((e) => toast(e.message, 'error')); return; }
     const links = loadLinks().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     $('#links').innerHTML = links.length ? links.map((l) => {
       const active = new Date(l.expiresAt) > new Date();
@@ -571,7 +596,16 @@
     }).join('') : '<li class="empty"><span class="isotipo"></span><p>Todavía no has generado ningún enlace.</p></li>';
   }
 
+  async function generateLinkApi(type) {
+    try {
+      const l = await LESesion.pedir('POST', '/api/admin/enlaces', { rol: type });
+      ENLACES.unshift(l); renderEnlacesApi();
+      try { await navigator.clipboard.writeText(l.url); toast(`Enlace de ${type} creado y copiado · válido 24 h`); }
+      catch { toast(`Enlace de ${type} creado · cópialo de la lista`); }
+    } catch (e) { toast(e.message, 'error'); }
+  }
   function generateLink(type) {
+    if (API) { generateLinkApi(type); return; }
     const input = $('#base-' + type);
     const base = input.value.trim() || input.placeholder;
     const token = (Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4)).toUpperCase();
@@ -773,7 +807,14 @@
       x.estado = 'pagada'; x.pagada = new Date().toISOString();
       saveLiq(d); renderLiquidacion(); toast('Marcado como pagado');
     },
-    'sol-contactada': (el) => { saveSol(loadSol().map((x) => (x.id === el.dataset.id ? { ...x, estado: 'contactada' } : x))); renderSolicitudes(); toast('Solicitud marcada como contactada'); },
+    'sol-contactada': (el) => {
+      if (API) {
+        LESesion.pedir('PATCH', `/api/admin/solicitudes/${el.dataset.id}`, { estado: 'contactada' })
+          .then(() => { SOLS = SOLS.filter((x) => x.id !== el.dataset.id); renderSolicitudes(); toast('Solicitud marcada como contactada'); })
+          .catch((e) => toast(e.message, 'error'));
+        return;
+      }
+      saveSol(loadSol().map((x) => (x.id === el.dataset.id ? { ...x, estado: 'contactada' } : x))); renderSolicitudes(); toast('Solicitud marcada como contactada'); },
     'open-order': (el) => openDrawer(el.dataset.id),
     'close-drawer': () => closeDrawer(),
     'set-estado': (el) => {
@@ -793,7 +834,14 @@
       catch { el.textContent = 'No se pudo'; }
       setTimeout(() => { el.textContent = 'Copiar'; delete el.dataset.ok; }, 1600);
     },
-    'delete-link': (el) => { saveLinks(loadLinks().filter((l) => l.id !== el.dataset.id)); renderEnlaces(); toast('Enlace eliminado'); },
+    'delete-link': (el) => {
+      if (API) {
+        if (!confirm('¿Anular este enlace? Ya no servirá para registrarse.')) return;
+        LESesion.pedir('DELETE', `/api/admin/enlaces/${el.dataset.id}`).then(() => { ENLACES = ENLACES.filter((l) => l.id !== el.dataset.id); renderEnlacesApi(); toast('Enlace anulado'); })
+          .catch((e) => toast(e.message, 'error'));
+        return;
+      }
+      saveLinks(loadLinks().filter((l) => l.id !== el.dataset.id)); renderEnlaces(); toast('Enlace eliminado'); },
     exchange: () => doExchange(),
     'toggle-account': (el) => {
       const menu = $('#account-menu');
@@ -804,7 +852,7 @@
     'reset-demo': () => { store.reset(); toast('Datos de prueba restablecidos'); },
     abrir: (el) => { cerrarBusqueda(); if (el.dataset.tipo === 'pedido') openDrawer(el.dataset.id); else abrirFicha(el.dataset.tipo, el.dataset.id); },
     tema: (el) => aplicarTema(el.dataset.tema),
-    logout: () => { localStorage.removeItem('auth_token'); window.location.href = '../index.html'; },
+    logout: () => LESesion.salir(),
   };
 
   document.addEventListener('click', (e) => {
@@ -863,7 +911,21 @@
   });
 
   // ---------- Inicio ----------
-  document.addEventListener('DOMContentLoaded', () => {
+  // Datos del servidor: quién entró, repartidores, comercios y solicitudes
+  const fechaCorta = (iso) => new Date(iso).toLocaleDateString('es-CO', { month: 'short', year: 'numeric' });
+  async function cargarDatos() {
+    const yo = await window.LEYo;
+    Object.assign(ADMIN, { nombre: yo.nombre, correo: yo.correo || '', celular: yo.celular ? phone(yo.celular) : '', rol: LESesion.esSistema(yo) ? 'Admin técnico' : 'Admin' });
+    if (!API) return;
+    const [reps, coms, sols] = await Promise.all([
+      LESesion.pedir('GET', '/api/admin/repartidores'), LESesion.pedir('GET', '/api/admin/comercios'), LESesion.pedir('GET', '/api/admin/solicitudes?estado=nueva')]);
+    RIDERS.splice(0, RIDERS.length, ...reps.repartidores.filter((r) => r.estado !== 'retirado'));
+    COMERCIOS.splice(0, COMERCIOS.length, ...coms.comercios.map((c) => ({ ...c, categoria: c.tipo, zona: c.zona || 'Sin zona', contacto: c.admin || '', desde: fechaCorta(c.creado) })));
+    SOLS = sols.solicitudes;
+  }
+
+  document.addEventListener('DOMContentLoaded', async () => {
+    try { await cargarDatos(); } catch (e) { toast(`No se pudieron cargar los datos: ${e.message}`, 'error'); }
     $$('[data-admin-name]').forEach((el) => { el.textContent = el.dataset.adminName === 'first' ? ADMIN.nombre.split(' ')[0] : ADMIN.nombre; });
     $$('[data-admin-initials]').forEach((el) => { el.textContent = initials(ADMIN.nombre); });
     $('#search').addEventListener('input', () => { buscar(); if (view === 'pedidos') renderPedidos(); });

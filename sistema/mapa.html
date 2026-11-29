@@ -14,9 +14,10 @@
   (function () {
     // mismo tema que el panel de sistema
     document.documentElement.dataset.tema = localStorage.getItem('loentrego-sistema-tema') || 'auto';
-    if (!['demo-sistema', 'demo-tecnico'].includes(localStorage.getItem('auth_token'))) location.replace('../index.html');
   })();
 </script>
+<script src="../Scripts/sesion.js?v=1"></script>
+<script>window.LEYo = LESesion.proteger({ sistema: true });</script>
 <link rel="icon" href="../img/icons/icon-192.png">
 </head>
 <body class="mz-sistema" data-vista="mapa">
@@ -116,7 +117,7 @@
   window.LEAdmin = { riders: [] };
 </script>
 <script src="../Scripts/vendor/polygon-clipping.min.js"></script>
-<script src="../Scripts/mapa-zonas.js?v=34"></script>
+<script src="../Scripts/mapa-zonas.js?v=35"></script>
 <script>window.LEMapa.montar({ areas: true });</script>
 </body>
 </html>
