@@ -244,7 +244,7 @@
       </div>
       <div class="dos">
         <article class="caja"><header><h2>Servicios</h2></header>
-          <ul class="filas">${e.servicios.map((s) => `<li><span class="punto ${s.activo ? 'ok' : 'fail'}"></span><span class="fila-main"><b>${esc(s.nombre)}</b><small>${esc(s.version)} · ${esc(s.nota)}</small></span><span class="fila-lado">${s.activo ? `activo ${hace(s.desde).replace('hace ', 'hace ')}` : '<b class="rojo">detenido</b>'}</span></li>`).join('')}</ul>
+          <ul class="filas">${e.servicios.map((s) => `<li><span class="punto ${s.activo ? 'ok' : 'fail'}"></span><span class="fila-main"><b>${esc(s.nombre)}</b><small>${[s.version, s.nota].filter(Boolean).map(esc).join(' · ')}</small></span><span class="fila-lado">${s.activo ? (s.desde ? `encendido sin parar ${hace(s.desde).replace('hace ', 'desde hace ')}` : 'encendido') : '<b class="rojo">detenido</b>'}</span></li>`).join('')}</ul>
         </article>
         <article class="caja"><header><h2>Sitios</h2><a href="#mantenimiento">Mantenimiento</a></header>
           <ul class="filas">${e.sitios.map((s) => `<li><span class="punto ${s.mantenimiento ? 'warn' : s.http < 400 ? 'ok' : 'fail'}"></span><span class="fila-main"><b>${esc(s.dominio)}</b><small>${s.mantenimiento ? 'En mantenimiento (responde 503 a propósito)' : `Responde ${s.http}`}</small></span><span class="fila-lado mono">${s.ms} ms</span></li>`).join('')}</ul>
