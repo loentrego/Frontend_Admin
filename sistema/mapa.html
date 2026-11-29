@@ -14,7 +14,7 @@
   (function () {
     // mismo tema que el panel de sistema
     document.documentElement.dataset.tema = localStorage.getItem('loentrego-sistema-tema') || 'auto';
-    if (localStorage.getItem('auth_token') !== 'demo-sistema') location.replace('../index.html');
+    if (!['demo-sistema', 'demo-tecnico'].includes(localStorage.getItem('auth_token'))) location.replace('../index.html');
   })();
 </script>
 <link rel="icon" href="../img/icons/icon-192.png">

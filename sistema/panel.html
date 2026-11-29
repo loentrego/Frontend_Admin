@@ -15,7 +15,7 @@
     var t = localStorage.getItem('loentrego-sistema-tema') || 'auto';
     document.documentElement.dataset.tema = t;
     // Mismo login del admin: solo entra la cuenta de sistema
-    if (localStorage.getItem('auth_token') !== 'demo-sistema') location.replace('../index.html');
+    if (!['demo-sistema', 'demo-tecnico'].includes(localStorage.getItem('auth_token'))) location.replace('../index.html');
   })();
 </script>
 <link rel="icon" href="../img/icons/icon-192.png">
