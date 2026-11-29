@@ -21,7 +21,7 @@
   'use strict';
 
   const CLAVE = 'loentrego-admin-zonas-v2';   // v2: se empieza sin zonas
-  const CLAVE_AREAS = 'loentrego-areas-v1';     // áreas de cobertura (las edita el panel de sistema)
+  const CLAVE_AREAS = 'loentrego-areas-v2';     // áreas de cobertura (las edita el panel de sistema); v2: ids numéricos
   const TARIFA_BASE = 10000;
   const FUENTE_UI = 'Poppins, system-ui, sans-serif';
 
@@ -44,11 +44,18 @@
     soacha: [B.b8, B.b9, B.b10, B.b11, B.b12, [4.525, -74.200], [4.520, -74.245], [4.555, -74.285], [4.610, -74.280], [4.655, -74.250]],
   };
   const MUNICIPIOS = { bogota: 'Bogotá', funza: 'Funza', soacha: 'Soacha' };
-  const AREAS_INICIALES = () => [
-    { id: 'bogota', nombre: 'Bogotá', tarifa: TARIFA_BASE, activa: true },
-    { id: 'funza', nombre: 'Funza', tarifa: TARIFA_BASE, activa: true },
-    { id: 'soacha', nombre: 'Soacha', tarifa: TARIFA_BASE, activa: true },
-  ].map((a) => ({ ...a, partes: [COBERTURA[a.id].map(([la, lo]) => [lo, la])] }));
+  // ids como en la base (areas.id y zonas.id son enteros): 1 Bogotá, 2 Funza, 3 Soacha
+  const AREA_NUM = { bogota: 1, funza: 2, soacha: 3 };
+  const AREAS_INICIALES = () => Object.entries(AREA_NUM).map(([k, id]) => ({ id, nombre: MUNICIPIOS[k], tarifa: TARIFA_BASE, activa: true, partes: [COBERTURA[k].map(([la, lo]) => [lo, la])] }));
+  const siguienteId = (lista) => lista.reduce((m, x) => Math.max(m, Number(x.id) || 0), 0) + 1;
+  const idEntero = (v) => (Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : null);
+  // área de un valor que puede venir como id (1), clave vieja ('bogota') o nombre ('Bogotá')
+  const idArea = (v) => {
+    if (idEntero(v) && areas.some((a) => a.id === Number(v))) return Number(v);
+    const t = String(v ?? '').trim().toLowerCase();
+    const a = areas.find((x) => x.nombre.toLowerCase() === t) || areas.find((x) => x.id === AREA_NUM[t]);
+    return (a || areas[0] || { id: 1 }).id;
+  };
 
   // ---------- Demanda de ejemplo por localidad: [pedidos hoy, minutos promedio] ----------
   const DEMANDA = {
@@ -222,7 +229,7 @@
       let ring = cob[s.municipio];
       const c = [s.centro[1], s.centro[0]];
       if (s.municipio === 'bogota') for (const o of SEMILLAS) if (o !== s && o.municipio === 'bogota') ring = recortarSemiplano(ring, c, [o.centro[1], o.centro[0]]);
-      return { id: s.id, nombre: `Zona ${SEMILLAS.indexOf(s) + 1}`, municipio: s.municipio, repartidores: [...s.repartidores], prioridad: 0, partes: [ring.map(([x, y]) => [r6(x), r6(y)])] };
+      return { id: SEMILLAS.indexOf(s) + 1, nombre: `Zona ${SEMILLAS.indexOf(s) + 1}`, municipio: s.municipio, repartidores: [...s.repartidores], prioridad: 0, partes: [ring.map(([x, y]) => [r6(x), r6(y)])] };
     });
     // cortes sobre el borde de Funza/Soacha: vértices compartidos
     const sobre = (p, a, b) => {
@@ -241,11 +248,12 @@
         ring.splice(i + 1, 0, ...u.map((p) => [...p])); i += u.length;
       }
     });
+    zonas0.forEach((z) => { z.municipio = AREA_NUM[z.municipio]; });
     return zonas0;
   }
 
   const enCobertura = ([lo, la]) => areas.some((a) => dentroZona(lo, la, a));
-  const areaDe = (id) => areas.find((a) => a.id === id);
+  const areaDe = (id) => areas.find((a) => a.id === Number(id));
   const pesos = (n) => '$' + fmt(Math.round(Number(n) || 0));
 
   // Un color propio para cada localidad (ninguno se repite): tonos repartidos con el ángulo áureo
@@ -282,9 +290,13 @@
       const d = JSON.parse(localStorage.getItem(CLAVE) || 'null');
       if (d && Array.isArray(d.zonas) && d.zonas.length) {
         zonas = d.zonas;
+        // ids enteros como en la base: las zonas guardadas antes con texto se renumeran
+        const usados = new Set();
+        zonas.forEach((z) => { z.id = idEntero(z.id); if (z.id && !usados.has(z.id)) usados.add(z.id); else z.id = null; });
+        zonas.forEach((z) => { if (!z.id) { z.id = Math.max(0, ...usados) + 1; usados.add(z.id); } z.municipio = idArea(z.municipio); });
         // las zonas de reparto no llevan nombre de localidad
         zonas.forEach((z) => {
-          const k = SEMILLAS.findIndex((x) => x.id === z.id);
+          const k = z.nombre && SEMILLAS.findIndex((x) => x.nombre === z.nombre);
           if (k >= 0 && SEMILLAS[k].nombre === z.nombre) z.nombre = `Zona ${k + 1}`;
           if (k >= 0 && !z.repartidores.length) z.repartidores = [...SEMILLAS[k].repartidores];   // ninguna zona sin repartidor
           z.repartidores = z.repartidores.slice(0, 1);
@@ -328,15 +340,14 @@
   function areasDeGeoJSON(gj) {
     const feats = gj && gj.type === 'FeatureCollection' ? gj.features || [] : gj && gj.type === 'Feature' ? [gj] : null;
     if (!feats) throw new Error('El archivo no es un GeoJSON de polígonos (FeatureCollection o Feature).');
-    const usados = new Set(), salida = [];
+    const salida = [];
     feats.forEach((f, n) => {
       const g = f && f.geometry, p = (f && f.properties) || {};
       if (!g) return;
       const partes = partesDe(g);
       if (!partes.length) return;
-      let id = slug(p.id ?? f.id ?? p.nombre ?? p.name ?? `area-${n + 1}`);
-      while (usados.has(id)) id += '-2';
-      usados.add(id);
+      let id = idEntero(p.id ?? f.id);
+      if (!id || salida.some((a) => a.id === id)) id = siguienteId(salida);
       salida.push({ id, nombre: String(p.nombre || p.name || `Área ${n + 1}`), tarifa: Math.max(0, Math.round(Number(p.tarifa ?? TARIFA_BASE)) || 0), activa: p.activa !== false, partes });
     });
     if (!salida.length) throw new Error('No se encontró ningún área válida en el archivo.');
@@ -374,13 +385,12 @@
       if (!partes.length) { avisos.push(`Elemento ${n + 1}: sin coordenadas válidas, se omitió.`); return; }
       const [x, y] = partes[0][0];
       if (Math.abs(x) < 20 && Math.abs(y) > 60) { partes.forEach((r) => r.forEach((c) => c.reverse())); avisos.push(`"${p.nombre || n + 1}": venía como [lat, lon]; se invirtió a [lon, lat].`); }
-      let id = String(p.id ?? f.id ?? slug(p.nombre || p.name || `zona-${n + 1}`));
-      while (usados.has(id)) id += '-2';
+      let id = idEntero(p.id ?? f.id);
+      if (!id || usados.has(id)) id = Math.max(0, ...usados, ...salida.map((z) => z.id)) + 1;
       usados.add(id);
-      const mun = String(p.area_id || p.area || p.municipio || '').toLowerCase();
       salida.push({
         id, nombre: String(p.nombre || p.name || `Zona ${n + 1}`),
-        municipio: areaDe(mun) ? mun : ((areas.find((a) => a.nombre.toLowerCase() === mun) || areas[0] || { id: 'bogota' }).id),
+        municipio: idArea(p.area_id ?? p.area ?? p.municipio),
         repartidores: p.repartidor_id ? [String(p.repartidor_id)] : Array.isArray(p.repartidores) ? p.repartidores.map(String).slice(0, 1) : [],
         prioridad: Number(p.prioridad) || 0, partes,
       });
@@ -400,7 +410,7 @@
     const filas = aGeoJSON().features.map((f) => {
       const p = f.properties;
       return `INSERT INTO zonas (id, nombre, area_id, repartidor_id, contorno)
-VALUES (${sqlTexto(p.id)}, ${sqlTexto(p.nombre)}, ${sqlTexto(p.area_id)}, ${p.repartidor_id ? sqlTexto(p.repartidor_id) : 'NULL'},
+VALUES (${Number(p.id)}, ${sqlTexto(p.nombre)}, ${Number(p.area_id)}, ${p.repartidor_id ? sqlTexto(p.repartidor_id) : 'NULL'},
   ST_Multi(ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON(${sqlTexto(JSON.stringify(f.geometry))}), 4326))))
 ON CONFLICT (id) DO UPDATE SET nombre = EXCLUDED.nombre, area_id = EXCLUDED.area_id, repartidor_id = EXCLUDED.repartidor_id,
   contorno = EXCLUDED.contorno;`;
@@ -412,6 +422,7 @@ ON CONFLICT (id) DO UPDATE SET nombre = EXCLUDED.nombre, area_id = EXCLUDED.area
 
 BEGIN;
 ${filas.join('\n\n')}
+SELECT setval(pg_get_serial_sequence('zonas', 'id'), (SELECT max(id) FROM zonas));   -- las zonas nuevas siguen desde aquí
 COMMIT;
 
 -- Ejemplo:  SELECT * FROM zona_para_punto(4.6486, -74.0628);
@@ -423,7 +434,7 @@ COMMIT;
     const filas = areasGeoJSON().features.map((f) => {
       const p = f.properties;
       return `INSERT INTO areas (id, nombre, tarifa, activa, contorno)
-VALUES (${sqlTexto(p.id)}, ${sqlTexto(p.nombre)}, ${p.tarifa}, ${p.activa},
+VALUES (${Number(p.id)}, ${sqlTexto(p.nombre)}, ${p.tarifa}, ${p.activa},
   ST_Multi(ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON(${sqlTexto(JSON.stringify(f.geometry))}), 4326))))
 ON CONFLICT (id) DO UPDATE SET nombre = EXCLUDED.nombre, tarifa = EXCLUDED.tarifa,
   activa = EXCLUDED.activa, contorno = EXCLUDED.contorno;`;
@@ -434,6 +445,7 @@ ON CONFLICT (id) DO UPDATE SET nombre = EXCLUDED.nombre, tarifa = EXCLUDED.tarif
 
 BEGIN;
 ${filas.join('\n\n')}
+SELECT setval(pg_get_serial_sequence('areas', 'id'), (SELECT max(id) FROM areas));
 COMMIT;
 `;
   }
@@ -1238,9 +1250,8 @@ COMMIT;
   function cerrarArea() {
     if (dibujo.length < 3) { aviso('Marca al menos 3 puntos para crear el área.', 'error'); return; }
     if (autoCruce(dibujo)) { aviso('El contorno se cruza consigo mismo. Quita el último punto y vuelve a marcarlo.', 'error'); return; }
-    let n = areas.length + 1;
-    while (areas.some((a) => a.id === `area-${n}`)) n++;
-    const nueva = { id: `area-${n}`, nombre: `Área ${n}`, tarifa: TARIFA_BASE, activa: true, partes: [dibujo.map((q) => [...q])] };
+    const n = siguienteId(areas);
+    const nueva = { id: n, nombre: `Área ${n}`, tarifa: TARIFA_BASE, activa: true, partes: [dibujo.map((q) => [...q])] };
     areas.push(nueva);
     pegarVecinas(nueva); recortarVecinas(nueva);
     dibujo = [];
@@ -1253,11 +1264,10 @@ COMMIT;
     if (!repNuevo) { aviso('Primero elige el repartidor de la zona.', 'error'); return; }
     if (dibujo.length < 3) { aviso('Marca al menos 3 puntos para crear la zona.', 'error'); return; }
     if (autoCruce(dibujo)) { aviso('El contorno se cruza consigo mismo. Quita el último punto y vuelve a marcarlo.', 'error'); return; }
-    let n = zonas.length + 1;
-    while (zonas.some((z) => z.id === `zona-${n}` || z.nombre === `Zona ${n}`)) n++;
+    const n = siguienteId(zonas);
     const [lo, la] = centroide(dibujo);
     const mun = areas.find((a) => dentroZona(lo, la, a)) || areas[0];
-    const nueva = { id: `zona-${n}`, nombre: `Zona ${n}`, municipio: mun ? mun.id : 'bogota', repartidores: [repNuevo], prioridad: 0, partes: [dibujo.map((q) => [...q])] };
+    const nueva = { id: n, nombre: `Zona ${n}`, municipio: mun ? mun.id : 1, repartidores: [repNuevo], prioridad: 0, partes: [dibujo.map((q) => [...q])] };
     zonas.push(nueva);
     const pegada = pegarVecinas(nueva);
     const quitadas = recortarVecinas(nueva);
@@ -1443,7 +1453,7 @@ COMMIT;
     if (!montado) {
       montado = true;
       canvas = $('#mz-mapa'); ctx = canvas.getContext('2d');
-      cargar(); cargarAreas();
+      cargarAreas(); cargar();   // primero las áreas: las zonas viejas se pasan a su id
       enlazarMapa(); enlazarHerramientas();
       new ResizeObserver(() => { if (canvas.offsetParent !== null) { medir(); arrancar(); } }).observe(canvas);
       document.addEventListener('visibilitychange', arrancar);

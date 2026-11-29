@@ -39,11 +39,11 @@ Bogotá y de los barrios de Funza.
   "features": [
     {
       "type": "Feature",
-      "id": "chapinero",
+      "id": 7,
       "properties": {
-        "id": "chapinero",
+        "id": 7,
         "nombre": "Chapinero",
-        "area_id": "bogota",
+        "area_id": 1,
         "repartidor_id": "r1"
       },
       "geometry": {
@@ -59,9 +59,9 @@ Las propiedades tienen los mismos nombres que las columnas de la tabla `zonas` d
 
 | Propiedad          | Tipo   | Para qué sirve |
 |--------------------|--------|----------------|
-| `id`               | texto  | Identificador estable de la zona (clave primaria). |
+| `id`               | entero | Identificador de la zona (clave primaria; la base lo pone al crearla). |
 | `nombre`           | texto  | Nombre visible. |
-| `area_id`          | texto  | Área de cobertura: `bogota`, `funza` o `soacha`. |
+| `area_id`          | entero | id del área de cobertura (1 Bogotá, 2 Funza, 3 Soacha). |
 | `repartidor_id`    | texto  | El repartidor de la zona. **Uno solo** y obligatorio (un repartidor puede tener varias zonas). |
 
 Al importar, el panel acepta un `FeatureCollection`, un `Feature` suelto o una geometría
