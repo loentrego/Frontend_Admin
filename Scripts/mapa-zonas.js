@@ -556,11 +556,14 @@ COMMIT;
 
   // ---------- Calles ----------
   let calles = null;
+  // A = avenidas, C = calles, R = residenciales (solo en el archivo detallado del admin). "#escala N" cambia la precisión.
   function leerCalles(texto) {
-    const av = [], ca = [];
+    const av = [], ca = [], re = [];
+    let escala = 5000;
     for (const ln of texto.split('\n')) {
+      if (ln.startsWith('#escala ')) { escala = Number(ln.slice(8)) || 5000; continue; }
       const t = ln[0];
-      if (t !== 'A' && t !== 'C') continue;
+      if (t !== 'A' && t !== 'C' && t !== 'R') continue;
       const pts = [];
       let i = 1, la = 0, lo = 0;
       while (i < ln.length) {
@@ -570,11 +573,16 @@ COMMIT;
           const v = r & 1 ? ~(r >> 1) : r >> 1;
           if (k) lo += v; else la += v;
         }
-        pts.push([lo / 5000, la / 5000]);
+        pts.push([lo / escala, la / escala]);
       }
-      (t === 'A' ? av : ca).push(pts);
+      if (t === 'R') {   // con su recuadro, para dibujar solo las que se ven
+        let x0 = 180, x1 = -180, y0 = 90, y1 = -90;
+        for (const [x, y] of pts) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        pts.caja = [x0, y0, x1, y1];
+        re.push(pts);
+      } else (t === 'A' ? av : ca).push(pts);
     }
-    return { av, ca };
+    return { av, ca, re };
   }
 
   // ---------- Vista ----------
@@ -685,6 +693,12 @@ COMMIT;
     if (!capas.calles || !calles) return;
     const trazo = (l) => { c.beginPath(); for (const pts of l) pts.forEach(([lo, la], i) => { const [x, y] = aPx(lo, la); i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke(); };
     c.lineJoin = 'round';
+    // Residenciales: solo al acercar (si no, se ve un manchón y el mapa se pone lento) y solo las que están a la vista
+    if (calles.re && calles.re.length && zoom >= 1.4) {
+      const [lo0, la1] = aGeo(0, 0), [lo1, la0] = aGeo(W, H);
+      const vistas = calles.re.filter((q) => q.caja[2] >= lo0 && q.caja[0] <= lo1 && q.caja[3] >= la0 && q.caja[1] <= la1);
+      c.globalAlpha = Math.min(1, (zoom - 1.4) / 0.8 + 0.35); c.strokeStyle = T().calle; c.lineWidth = 0.4; trazo(vistas); c.globalAlpha = 1;
+    }
     c.strokeStyle = T().calle; c.lineWidth = 0.6; trazo(calles.ca);
     c.strokeStyle = T().avenida; c.lineWidth = 1.1; trazo(calles.av);
   }
@@ -1677,7 +1691,9 @@ COMMIT;
       new ResizeObserver(() => { if (canvas.offsetParent !== null) { medir(); arrancar(); } }).observe(canvas);
       document.addEventListener('visibilitychange', arrancar);
       cargarDivision('localidades');
-      fetch('../Scripts/bogota-calles.txt?v=1').then((r) => (r.ok ? r.text() : Promise.reject()))
+      // En el admin, si el servidor tiene el archivo detallado (vps/calles-detalle.sh), se usa ese; si no, el liviano
+      (despacho() ? fetch('../Scripts/bogota-calles-detalle.txt').then((r) => (r.ok ? r : Promise.reject())) : Promise.reject())
+        .catch(() => fetch('../Scripts/bogota-calles.txt?v=1')).then((r) => (r.ok ? r.text() : Promise.reject()))
         .then((t) => { calles = leerCalles(t); callesSucias = true; arrancar(); })
         .catch(() => { /* sin calles */ });
       if (!API) window.addEventListener('storage', (e) => {
