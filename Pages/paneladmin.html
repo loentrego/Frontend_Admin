@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../Styles/Styles-paneladmin.css?v=43">
+<link rel="stylesheet" href="../Styles/Styles-paneladmin.css?v=45">
 <script>(function(){var t=localStorage.getItem('loentrego-admin-tema')||'auto';document.documentElement.dataset.tema=t;})();</script>
 <script src="../Scripts/sesion.js?v=2"></script>
 <script>window.LEYo = LESesion.proteger({ mostrar: false });   /* se muestra cuando el panel ya tiene los datos */</script>
@@ -104,9 +104,10 @@
       <div class="res-cab">
         <p class="welcome">Hola, <b data-admin-name="first"></b>. Así va la operación <span id="res-periodo-txt">de hoy</span>.</p>
         <div class="seg seg-sm" id="res-periodo" role="group" aria-label="Periodo">
-          <button type="button" data-res-periodo="hoy" aria-pressed="true">Hoy</button>
+          <button type="button" data-res-periodo="hoy" aria-pressed="true">1 día</button>
+          <button type="button" data-res-periodo="semana" aria-pressed="false">1 semana</button>
           <button type="button" data-res-periodo="mes" aria-pressed="false">1 mes</button>
-          <button type="button" data-res-periodo="semestre" aria-pressed="false">6 meses</button>
+          <button type="button" data-res-periodo="semestre" aria-pressed="false">1 semestre</button>
           <button type="button" data-res-periodo="anio" aria-pressed="false">1 año</button>
           <button type="button" data-res-periodo="historico" aria-pressed="false">Histórico</button>
         </div>
@@ -142,35 +143,35 @@
 
     <!-- ===== Repartidores ===== -->
     <section class="view" id="view-cuentas" hidden>
-      <div class="mz-tipo cu-tipo" role="group" aria-label="Ver repartidores o comercios">
-        <button type="button" data-cuenta="repartidores" aria-pressed="true">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M6 17h4l3-6h4l1 6M13 11l-2-4H8"/></svg>
-          <span><b>Repartidores</b><small data-cu-n="repartidores">—</small></span>
-        </button>
-        <button type="button" data-cuenta="comercios" aria-pressed="false">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5 4.5 4h15L21 9.5M3 9.5h18M3 9.5a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M5 12v8h14v-8M10 20v-5h4v5"/></svg>
-          <span><b>Comercios</b><small data-cu-n="comercios">—</small></span>
-        </button>
-      </div>
-      <div class="res-cab st-cab-periodo">
-        <p class="welcome">Métricas <span data-st-txt>del día</span></p>
-        <div class="seg seg-sm" role="group" aria-label="Periodo">
-          <button type="button" data-st-periodo="dia" aria-pressed="true">Día</button>
-          <button type="button" data-st-periodo="semana" aria-pressed="false">Semana</button>
-          <button type="button" data-st-periodo="mes" aria-pressed="false">Mes</button>
-          <button type="button" data-st-periodo="6m" aria-pressed="false">6 meses</button>
-          <button type="button" data-st-periodo="ano" aria-pressed="false">Año</button>
-          <button type="button" data-st-periodo="historico" aria-pressed="false">Histórico</button>
+      <div class="cu-cabeza">
+        <div class="cu-fila">
+          <div class="mz-tipo cu-tipo" role="group" aria-label="Ver repartidores o comercios">
+            <button type="button" data-cuenta="repartidores" aria-pressed="true">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M6 17h4l3-6h4l1 6M13 11l-2-4H8"/></svg>
+              <span><b>Repartidores</b><small data-cu-n="repartidores">—</small></span>
+            </button>
+            <button type="button" data-cuenta="comercios" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5 4.5 4h15L21 9.5M3 9.5h18M3 9.5a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M5 12v8h14v-8M10 20v-5h4v5"/></svg>
+              <span><b>Comercios</b><small data-cu-n="comercios">—</small></span>
+            </button>
+          </div>
+          <div class="cu-periodo">
+            <span class="cu-periodo-txt">Métricas <span data-st-txt>del día</span></span>
+            <div class="seg seg-sm" role="group" aria-label="Periodo">
+              <button type="button" data-st-periodo="dia" aria-pressed="true">1 día</button>
+              <button type="button" data-st-periodo="semana" aria-pressed="false">1 semana</button>
+              <button type="button" data-st-periodo="mes" aria-pressed="false">1 mes</button>
+              <button type="button" data-st-periodo="6m" aria-pressed="false">1 semestre</button>
+              <button type="button" data-st-periodo="ano" aria-pressed="false">1 año</button>
+              <button type="button" data-st-periodo="historico" aria-pressed="false">Histórico</button>
+            </div>
+          </div>
         </div>
+        <div class="kpis st-kpis cu-kpis" id="rep-kpis" data-cu-bloque="repartidores"></div>
+        <div class="kpis st-kpis cu-kpis" id="com-kpis" data-cu-bloque="comercios" hidden></div>
       </div>
-      <div data-cu-bloque="repartidores">
-        <div class="kpis st-kpis" id="rep-kpis"></div>
-        <div class="st-grid" id="riders"></div>
-      </div>
-      <div data-cu-bloque="comercios" hidden>
-        <div class="kpis st-kpis" id="com-kpis"></div>
-        <div class="st-grid" id="comercios"></div>
-      </div>
+      <div class="st-grid cu-grid" id="riders" data-cu-bloque="repartidores"></div>
+      <div class="st-grid cu-grid" id="comercios" data-cu-bloque="comercios" hidden></div>
     </section>
 
     <!-- ===== Mapa de zonas (pantalla completa, menús flotantes) ===== -->
@@ -305,6 +306,6 @@
 
 <script src="../Scripts/vendor/polygon-clipping.min.js"></script>
 <script src="../Scripts/mapa-zonas.js?v=37"></script>
-<script src="../Scripts/Scripts-paneladmin.js?v=33"></script>
+<script src="../Scripts/Scripts-paneladmin.js?v=34"></script>
 </body>
 </html>

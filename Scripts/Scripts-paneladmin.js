@@ -192,7 +192,7 @@
 
   // ---------- Resumen ----------
   // Periodo del resumen (las cifras históricas son de ejemplo hasta tener el backend)
-  const PERIODOS = { hoy: [1, 'de hoy', 'hoy'], mes: [26, 'del último mes', 'en 1 mes'], semestre: [156, 'de los últimos 6 meses', 'en 6 meses'], anio: [312, 'del último año', 'en 1 año'], historico: [720, 'desde el inicio', 'en total'] };
+  const PERIODOS = { hoy: [1, 'de hoy', 'hoy'], semana: [6, 'de la última semana', 'en 1 semana'], mes: [26, 'del último mes', 'en 1 mes'], semestre: [156, 'del último semestre', 'en 1 semestre'], anio: [312, 'del último año', 'en 1 año'], historico: [720, 'desde el inicio', 'en total'] };
   let resPeriodo = 'hoy';
   function renderResumen() {
     const all = store.all();
@@ -494,7 +494,7 @@
   }
   // Periodo de las métricas de Repartidores y Comercios. "Día" sale de los pedidos reales;
   // lo demás es de ejemplo hasta tener el backend (vistas v_metricas_repartidor y v_metricas_comercio).
-  const PERIODOS_ST = { dia: ['del día', 'hoy', 1], semana: ['de la semana', 'en la semana', 6.2], mes: ['del mes', 'en el mes', 26], '6m': ['de los últimos 6 meses', 'en 6 meses', 150], ano: ['del año', 'en el año', 300], historico: ['de todo el histórico', 'en total', 520] };
+  const PERIODOS_ST = { dia: ['del día', 'hoy', 1], semana: ['de la semana', 'en la semana', 6.2], mes: ['del mes', 'en el mes', 26], '6m': ['del semestre', 'en el semestre', 150], ano: ['del año', 'en el año', 300], historico: ['de todo el histórico', 'en total', 520] };
   let stPeriodo = 'dia';
   function enPeriodo(id, base, hoy) {
     if (stPeriodo === 'dia') return hoy;
@@ -548,7 +548,8 @@
   const TIPOS_COMERCIO = { comercio: 'Tienda o local', ecommerce: 'Tienda en línea', sector_publico: 'Entidad pública' };
   const ESTADO_CUENTA = { activo: 'Activo', pausado: 'Pausado', retirado: 'Retirado' };
   const fechaLarga = (iso) => (iso ? new Date(iso).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' }) : '—');
-  const fila = (dt, dd) => `<div><dt>${dt}</dt><dd>${dd || '—'}</dd></div>`;
+  const fila = (dt, dd, ancho = false) => `<div${ancho ? ' class="ancho"' : ''}><dt>${dt}</dt><dd>${dd || '—'}</dd></div>`;
+  const estadoTxt = (e) => `<span class="estado-${esc(e)}">● ${ESTADO_CUENTA[e] || esc(e)}</span>`;
   const tel = (v) => (v ? `<a href="tel:+57${esc(String(v).replace(/\D/g, ''))}">${phone(v)}</a>` : '');
   const mail = (v) => (v ? `<a href="mailto:${esc(v)}">${esc(v)}</a>` : '');
   function pestanas(id, verDatos) {
@@ -559,23 +560,26 @@
   function fichaRepartidor(r) {
     return `<dl class="st-ficha">
       ${fila('Usuario', r.usuario ? esc(r.usuario) : '')}
-      ${fila('Estado', ESTADO_CUENTA[r.estado] || esc(r.estado))}
+      ${fila('Estado', estadoTxt(r.estado))}
       ${fila('Cédula', esc(r.documento))}
       ${fila('Celular', tel(r.celular))}
-      ${fila('Correo', mail(r.correo))}
-      ${fila('Contacto de emergencia', r.contacto_emergencia_nombre ? `${esc(r.contacto_emergencia_nombre)} · ${tel(r.contacto_emergencia_celular)}` : '')}
+      ${fila('Correo', mail(r.correo), true)}
+      ${fila('Contacto de emergencia', r.contacto_emergencia_nombre ? `${esc(r.contacto_emergencia_nombre)} · ${tel(r.contacto_emergencia_celular)}` : '', true)}
+      ${fila('Velocidad', r.minutos_entrega ? `${r.minutos_entrega} min por entrega` : 'Sin historial')}
       ${fila('Prefijo de guías', r.prefijo ? `<code>${esc(r.prefijo)}</code>` : '')}
-      ${fila('Registrado', fechaLarga(r.creado))}
+      ${fila('Registrado', fechaLarga(r.creado), true)}
     </dl>`;
   }
   function fichaComercio(c) {
     return `<dl class="st-ficha">
       ${fila('Usuario', c.usuario ? esc(c.usuario) : '')}
-      ${fila('Estado', ESTADO_CUENTA[c.estado] || esc(c.estado))}
+      ${fila('Estado', estadoTxt(c.estado))}
       ${fila('Tipo', esc(TIPOS_COMERCIO[c.categoria] || c.categoria))}
-      ${fila('Dirección de recogida', esc(c.direccion) + (c.detalle ? ' · ' + esc(c.detalle) : ''))}
       ${fila('Celular', tel(c.celular))}
-      ${fila('Correo', mail(c.correo))}
+      ${fila('Dirección de recogida', esc(c.direccion) + (c.detalle ? ' · ' + esc(c.detalle) : ''), true)}
+      ${fila('Localidad', esc(c.localidad || ''))}
+      ${fila('UPZ', esc(c.upz || ''))}
+      ${fila('Correo', mail(c.correo), true)}
       ${fila('Lo atiende', c.contacto ? esc(c.contacto) + (c.logistica ? ' · ' + esc(c.logistica) : '') : '')}
       ${fila('Cliente desde', fechaLarga(c.creado))}
     </dl>`;
@@ -1026,7 +1030,7 @@
     const [reps, coms, sols] = await Promise.all([
       LESesion.pedir('GET', '/api/admin/repartidores'), LESesion.pedir('GET', '/api/admin/comercios'), LESesion.pedir('GET', '/api/admin/solicitudes?estado=nueva')]);
     RIDERS.splice(0, RIDERS.length, ...reps.repartidores.filter((r) => r.estado !== 'retirado'));
-    COMERCIOS.splice(0, COMERCIOS.length, ...coms.comercios.map((c) => ({ ...c, categoria: c.tipo, zona: c.zona || 'Sin zona', contacto: c.admin || '', desde: fechaCorta(c.creado) })));
+    COMERCIOS.splice(0, COMERCIOS.length, ...coms.comercios.map((c) => ({ ...c, categoria: c.tipo, zona: c.localidad || c.area || '', contacto: c.admin || '', desde: fechaCorta(c.creado) })));
     SOLS = sols.solicitudes;
     await cargarPedidos();
     setInterval(() => { if (!document.hidden) cargarPedidos().catch(() => {}); }, 30000);
