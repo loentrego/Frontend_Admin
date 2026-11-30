@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../Styles/Styles-paneladmin.css?v=41">
+<link rel="stylesheet" href="../Styles/Styles-paneladmin.css?v=42">
 <script>(function(){var t=localStorage.getItem('loentrego-admin-tema')||'auto';document.documentElement.dataset.tema=t;})();</script>
 <script src="../Scripts/sesion.js?v=2"></script>
 <script>window.LEYo = LESesion.proteger({ mostrar: false });   /* se muestra cuando el panel ya tiene los datos */</script>
@@ -34,13 +34,9 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>
         <span>Pedidos</span>
       </a>
-      <a href="#repartidores" data-nav="repartidores">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M6 17h4l3-6h4l1 6M13 11l-2-4H8"/></svg>
-        <span>Repartidores</span>
-      </a>
-      <a href="#comercios" data-nav="comercios">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5 4.5 4h15L21 9.5M3 9.5h18M3 9.5a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M5 12v8h14v-8M10 20v-5h4v5"/></svg>
-        <span>Comercios</span>
+      <a href="#cuentas" data-nav="cuentas">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg>
+        <span>Cuentas</span>
       </a>
       <a href="#mapa" data-nav="mapa">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 4-6 2.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5Z"/><path d="M9 4v13.5M15 6.5V20"/></svg>
@@ -145,7 +141,17 @@
     </section>
 
     <!-- ===== Repartidores ===== -->
-    <section class="view" id="view-repartidores" hidden>
+    <section class="view" id="view-cuentas" hidden>
+      <div class="mz-tipo cu-tipo" role="group" aria-label="Ver repartidores o comercios">
+        <button type="button" data-cuenta="repartidores" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M6 17h4l3-6h4l1 6M13 11l-2-4H8"/></svg>
+          <span><b>Repartidores</b><small data-cu-n="repartidores">—</small></span>
+        </button>
+        <button type="button" data-cuenta="comercios" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5 4.5 4h15L21 9.5M3 9.5h18M3 9.5a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M5 12v8h14v-8M10 20v-5h4v5"/></svg>
+          <span><b>Comercios</b><small data-cu-n="comercios">—</small></span>
+        </button>
+      </div>
       <div class="res-cab st-cab-periodo">
         <p class="welcome">Métricas <span data-st-txt>del día</span></p>
         <div class="seg seg-sm" role="group" aria-label="Periodo">
@@ -157,25 +163,14 @@
           <button type="button" data-st-periodo="historico" aria-pressed="false">Histórico</button>
         </div>
       </div>
-      <div class="kpis st-kpis" id="rep-kpis"></div>
-      <div class="st-grid" id="riders"></div>
-    </section>
-
-    <!-- ===== Comercios ===== -->
-    <section class="view" id="view-comercios" hidden>
-      <div class="res-cab st-cab-periodo">
-        <p class="welcome">Métricas <span data-st-txt>del día</span></p>
-        <div class="seg seg-sm" role="group" aria-label="Periodo">
-          <button type="button" data-st-periodo="dia" aria-pressed="true">Día</button>
-          <button type="button" data-st-periodo="semana" aria-pressed="false">Semana</button>
-          <button type="button" data-st-periodo="mes" aria-pressed="false">Mes</button>
-          <button type="button" data-st-periodo="6m" aria-pressed="false">6 meses</button>
-          <button type="button" data-st-periodo="ano" aria-pressed="false">Año</button>
-          <button type="button" data-st-periodo="historico" aria-pressed="false">Histórico</button>
-        </div>
+      <div data-cu-bloque="repartidores">
+        <div class="kpis st-kpis" id="rep-kpis"></div>
+        <div class="st-grid" id="riders"></div>
       </div>
-      <div class="kpis st-kpis" id="com-kpis"></div>
-      <div class="st-grid" id="comercios"></div>
+      <div data-cu-bloque="comercios" hidden>
+        <div class="kpis st-kpis" id="com-kpis"></div>
+        <div class="st-grid" id="comercios"></div>
+      </div>
     </section>
 
     <!-- ===== Mapa de zonas (pantalla completa, menús flotantes) ===== -->
@@ -204,6 +199,7 @@
           </div>
           <div class="chips" id="mz-capas" role="toolbar" aria-label="Capas del mapa">
             <button type="button" class="chip" data-capa="localidades" aria-pressed="true">Localidades</button>
+            <button type="button" class="chip" data-capa="upz" aria-pressed="false" title="Unidades de Planeamiento Zonal de Bogotá (en Soacha y Funza, sus comunas y sectores)">UPZ</button>
             <button type="button" class="chip" data-capa="calor" aria-pressed="true">Calor</button>
           </div>
           <input type="file" id="mz-archivo" accept=".geojson,.json,application/geo+json,application/json" hidden>
@@ -302,7 +298,7 @@
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <script src="../Scripts/vendor/polygon-clipping.min.js"></script>
-<script src="../Scripts/mapa-zonas.js?v=35"></script>
-<script src="../Scripts/Scripts-paneladmin.js?v=31"></script>
+<script src="../Scripts/mapa-zonas.js?v=36"></script>
+<script src="../Scripts/Scripts-paneladmin.js?v=32"></script>
 </body>
 </html>

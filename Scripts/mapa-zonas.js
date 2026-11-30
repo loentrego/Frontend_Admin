@@ -570,6 +570,24 @@ COMMIT;
   const aPx = (lon, lat) => [(bx + (lon - LON[0]) * KX * esc0) * zoom + panX, (by + (LAT[1] - lat) * esc0) * zoom + panY];
   const aGeo = (x, y) => { const sx = (x - panX) / zoom, sy = (y - panY) / zoom; return [LON[0] + (sx - bx) / (KX * esc0), LAT[1] - (sy - by) / esc0]; };
   const capas = { calor: true, calles: true, localidades: true };
+  // Subdivisión que se dibuja: localidades (Bogotá) o UPZ (Bogotá). En Soacha y Funza no hay UPZ:
+  // en las dos se muestran sus comunas y sectores. Los archivos se piden una sola vez.
+  let division = 'localidades';
+  const ARCHIVO_DIVISION = { localidades: '../Scripts/territorio.json?v=1', upz: '../Scripts/upz.json?v=1' };
+  const cacheDivision = {};
+  function cargarDivision(d) {
+    const listo = cacheDivision[d] || (cacheDivision[d] = fetch(ARCHIVO_DIVISION[d]).then((r) => (r.ok ? r.json() : Promise.reject())));
+    return listo.then((gj) => {
+      division = d;
+      territorio = gj.features.map((f) => ({ ...f.properties, partes: partesDe(f.geometry) })).filter((t) => t.partes.length);
+      if (tipo === 'localidades') { tipo = 'reparto'; elegida = null; }
+      generar(); pintarCalor(); cacheCruce.clear(); pintarPaneles(); marcarCapas(); arrancar();
+    }).catch(() => { delete cacheDivision[d]; aviso(d === 'upz' ? 'No se pudieron cargar las UPZ.' : 'No se pudieron cargar las localidades.', 'error'); });
+  }
+  const marcarCapas = () => $$('[data-capa]').forEach((b) => {
+    const on = b.dataset.capa === 'calor' ? capas.calor : capas.localidades && division === b.dataset.capa;
+    b.setAttribute('aria-pressed', String(on));
+  });
   let modo = 'ver';
   let elegida = null;        // índice en la lista del tipo activo
   let encima = null;
@@ -868,8 +886,8 @@ COMMIT;
       const calientes = st.filter((x) => x.nivel.id === 'caliente').length;
       const sinCubrir = territorio.filter((t, i) => t.tipo !== 'rural' && !st[i].cubre.length).length;
       $('#mz-kpis').innerHTML = territorio.length ? `
-        <div class="kpi kpi-hero"><span class="kpi-label">Localidad con más pedidos</span><span class="kpi-value mz-top">${esc(territorio[iTop].nombre.replace(/^(Funza|Soacha) · /, ''))}</span><span class="kpi-foot">${fmt(st[iTop].pedidos)} pedidos ${periodo === 'hoy' ? 'hoy' : 'en 7 días'}</span></div>
-        ${kpi('cielo', `Pedidos ${periodo === 'hoy' ? 'hoy' : '7 días'}`, fmt(total), `en ${territorio.length} localidades y sectores`, ICO.caja)}
+        <div class="kpi kpi-hero"><span class="kpi-label">${division === 'upz' ? 'UPZ' : 'Localidad'} con más pedidos</span><span class="kpi-value mz-top">${esc(territorio[iTop].nombre.replace(/^(Funza|Soacha) · /, ''))}</span><span class="kpi-foot">${fmt(st[iTop].pedidos)} pedidos ${periodo === 'hoy' ? 'hoy' : 'en 7 días'}</span></div>
+        ${kpi('cielo', `Pedidos ${periodo === 'hoy' ? 'hoy' : '7 días'}`, fmt(total), `en ${territorio.length} ${division === 'upz' ? 'UPZ' : 'localidades'} y sectores`, ICO.caja)}
         ${kpi('coral', 'Zonas calientes', calientes, 'demanda alta de pedidos', ICO.fuego)}
         ${kpi('ambar', 'Sin zona de reparto', sinCubrir, sinCubrir ? 'localidades sin repartidor' : 'todas cubiertas', ICO.pin)}` : '';
     } else {
@@ -949,7 +967,7 @@ COMMIT;
       const st = territorio.map(statsLocalidad);
       const orden = territorio.map((_, i) => i).sort((x, y) => st[y].pedidos - st[x].pedidos);
       const max = Math.max(1, ...st.map((x) => x.pedidos));
-      html += `<li class="mz-sep"><b>Localidades por demanda</b><small>pedidos ${textoPeriodo()}</small></li>` + orden.map((i) => {
+      html += `<li class="mz-sep"><b>${division === 'upz' ? 'UPZ' : 'Localidades'} por demanda</b><small>pedidos ${textoPeriodo()}</small></li>` + orden.map((i) => {
         const t = territorio[i], s2 = st[i], act = tipo === 'localidades' && elegida === i;
         return `<li><button type="button" class="mz-fila${act ? ' activa' : ''}" data-mz-loc="${i}" aria-pressed="${act}">
           <span class="mz-fila-top"><b><i class="mz-punto" style="--c:${colorLocalidad(i)}"></i>${esc(t.nombre)}</b>${t.aproximado ? '<span class="mz-aprox" title="Límite aproximado">aprox.</span>' : ''}${nivelPill(s2.nivel)}</span>
@@ -1332,11 +1350,15 @@ COMMIT;
       if (t) { cambiarTipo(t.dataset.mzTipo); return; }
       const capa = e.target.closest('[data-capa]');
       if (capa) {
-        capas[capa.dataset.capa] = !capas[capa.dataset.capa];
-        capa.setAttribute('aria-pressed', capas[capa.dataset.capa]);
-        if (capa.dataset.capa === 'calor') { pintarCalor(); pintarLista(); }
-        if (capa.dataset.capa === 'localidades') { if (tipo === 'localidades') { tipo = 'reparto'; elegida = null; } pintarLista(); pintarDetalle(); }
-        arrancar(); return;
+        const c = capa.dataset.capa;
+        if (c === 'calor') { capas.calor = !capas.calor; pintarCalor(); pintarLista(); }
+        else if (capas.localidades && division === c) {   // tocar la capa prendida la apaga
+          capas.localidades = false; if (tipo === 'localidades') { tipo = 'reparto'; elegida = null; } pintarLista(); pintarDetalle();
+        } else {                                           // Localidades ↔ UPZ: una a la vez
+          capas.localidades = true;
+          if (division !== c) cargarDivision(c); else { pintarLista(); pintarDetalle(); }
+        }
+        marcarCapas(); arrancar(); return;
       }
       const per = e.target.closest('[data-periodo]');
       if (per) { periodo = per.dataset.periodo; $$('#mz-periodo button').forEach((b) => b.setAttribute('aria-pressed', b === per)); pintarPaneles(); return; }
@@ -1501,12 +1523,7 @@ COMMIT;
       enlazarMapa(); enlazarHerramientas();
       new ResizeObserver(() => { if (canvas.offsetParent !== null) { medir(); arrancar(); } }).observe(canvas);
       document.addEventListener('visibilitychange', arrancar);
-      fetch('../Scripts/territorio.json?v=1').then((r) => (r.ok ? r.json() : Promise.reject()))
-        .then((gj) => {
-          territorio = gj.features.map((f) => ({ ...f.properties, partes: partesDe(f.geometry) })).filter((t) => t.partes.length);
-          generar(); pintarCalor(); cacheCruce.clear(); pintarPaneles(); arrancar();
-        })
-        .catch(() => aviso('No se pudieron cargar las localidades.', 'error'));
+      cargarDivision('localidades');
       fetch('../Scripts/bogota-calles.txt?v=1').then((r) => (r.ok ? r.text() : Promise.reject()))
         .then((t) => { calles = leerCalles(t); callesSucias = true; arrancar(); })
         .catch(() => { /* sin calles */ });

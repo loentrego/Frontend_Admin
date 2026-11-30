@@ -64,7 +64,7 @@
     // En admin.loentrego.com: la API real revisa la clave y abre la sesión
     if (window.LESesion && LESesion.real) {
       LESesion.pedir('POST', '/api/login', { usuario: u, password: p, sitio: 'admin' })
-        .then((yo) => entrar(yo.destino.replace(/^\//, '')))
+        .then((yo) => entrar(LESesion.esSistema(yo) ? 'sistema/panel.html' : yo.destino.replace(/^\//, '')))   // el técnico siempre va al panel de sistema
         .catch((err) => fallo(err.estado === 401 ? 'Usuario o contraseña incorrectos.' : err.message));
       return;
     }

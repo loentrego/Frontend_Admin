@@ -164,8 +164,7 @@
   const VIEWS = {
     resumen: { title: 'Resumen del día', render: renderResumen },
     pedidos: { title: 'Pedidos', render: renderPedidos },
-    repartidores: { title: 'Repartidores', render: renderRepartidores },
-    comercios: { title: 'Comercios', render: renderComercios },
+    cuentas: { title: 'Repartidores y comercios', render: renderCuentas },
     mapa: { title: 'Mapa de zonas', render: () => window.LEMapa && window.LEMapa.montar() },
     enlaces: { title: 'Enlaces de registro', render: renderEnlaces },
     intercambio: { title: 'Intercambio de repartidor', render: renderIntercambio },
@@ -174,6 +173,8 @@
   let view = 'resumen';
 
   function go(v, { push = true } = {}) {
+    // Las direcciones viejas (#repartidores, #comercios) abren Cuentas en esa pestaña
+    if (v === 'repartidores' || v === 'comercios') { cuentaTipo = v; v = 'cuentas'; }
     if (!VIEWS[v]) v = 'resumen';
     view = v;
     $$('[data-nav]').forEach((a) => a.setAttribute('aria-current', a.dataset.nav === v ? 'page' : 'false'));
@@ -532,11 +533,52 @@
     return `<div class="st-barras" style="--c:${color}">${datos.map((v, i) => `<span title="${DIAS[i]}: ${v} pedidos"><i style="--h:${(v / max) * 100}%"></i><small>${DIAS[i]}</small></span>`).join('')}</div>`;
   }
   const dato = (tono, label, valor, pie = '') => `<div class="st-dato" data-tono="${tono}"><dt>${label}</dt><dd>${valor}</dd>${pie ? `<small>${pie}</small>` : ''}</div>`;
-  function zonasDe(riderId) {
-    if (API) return (RIDERS.find((r) => r.id === riderId)?.zonas || []).length;
-    // zonas guardadas por el mapa; si aún no se ha abierto, las iniciales (una por repartidor según el mapa)
-    const INICIALES = {};
-    try { const d = JSON.parse(localStorage.getItem('loentrego-admin-zonas-v2') || 'null'); return d ? d.zonas.filter((z) => (z.repartidores || []).includes(riderId)).length : (INICIALES[riderId] ?? 0); } catch { return INICIALES[riderId] ?? 0; }
+
+
+  // ---------- Cuentas: repartidores y comercios en una sola vista ----------
+  let cuentaTipo = 'repartidores';
+  const fichasAbiertas = new Set();   // tarjetas que muestran Datos en vez de Estadísticas
+  const TIPOS_COMERCIO = { comercio: 'Tienda o local', ecommerce: 'Tienda en línea', sector_publico: 'Entidad pública' };
+  const ESTADO_CUENTA = { activo: 'Activo', pausado: 'Pausado', retirado: 'Retirado' };
+  const fechaLarga = (iso) => (iso ? new Date(iso).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' }) : '—');
+  const fila = (dt, dd) => `<div><dt>${dt}</dt><dd>${dd || '—'}</dd></div>`;
+  const tel = (v) => (v ? `<a href="tel:+57${esc(String(v).replace(/\D/g, ''))}">${phone(v)}</a>` : '');
+  const mail = (v) => (v ? `<a href="mailto:${esc(v)}">${esc(v)}</a>` : '');
+  function pestanas(id, verDatos) {
+    return `<div class="st-pest" role="group" aria-label="Ver estadísticas o datos">
+      <button type="button" data-action="ficha" data-id="${esc(id)}" data-ver="stats" aria-pressed="${!verDatos}">Estadísticas</button>
+      <button type="button" data-action="ficha" data-id="${esc(id)}" data-ver="datos" aria-pressed="${verDatos}">Datos</button></div>`;
+  }
+  function fichaRepartidor(r) {
+    return `<dl class="st-ficha">
+      ${fila('Usuario', r.usuario ? esc(r.usuario) : '')}
+      ${fila('Estado', ESTADO_CUENTA[r.estado] || esc(r.estado))}
+      ${fila('Cédula', esc(r.documento))}
+      ${fila('Celular', tel(r.celular))}
+      ${fila('Correo', mail(r.correo))}
+      ${fila('Contacto de emergencia', r.contacto_emergencia_nombre ? `${esc(r.contacto_emergencia_nombre)} · ${tel(r.contacto_emergencia_celular)}` : '')}
+      ${fila('Prefijo de guías', r.prefijo ? `<code>${esc(r.prefijo)}</code>` : '')}
+      ${fila('Registrado', fechaLarga(r.creado))}
+    </dl>`;
+  }
+  function fichaComercio(c) {
+    return `<dl class="st-ficha">
+      ${fila('Usuario', c.usuario ? esc(c.usuario) : '')}
+      ${fila('Estado', ESTADO_CUENTA[c.estado] || esc(c.estado))}
+      ${fila('Tipo', esc(TIPOS_COMERCIO[c.categoria] || c.categoria))}
+      ${fila('Dirección de recogida', esc(c.direccion) + (c.detalle ? ' · ' + esc(c.detalle) : ''))}
+      ${fila('Celular', tel(c.celular))}
+      ${fila('Correo', mail(c.correo))}
+      ${fila('Lo atiende', c.contacto ? esc(c.contacto) + (c.logistica ? ' · ' + esc(c.logistica) : '') : '')}
+      ${fila('Cliente desde', fechaLarga(c.creado))}
+    </dl>`;
+  }
+  function renderCuentas() {
+    $$('[data-cuenta]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cuenta === cuentaTipo)));
+    $$('[data-cu-bloque]').forEach((b) => { b.hidden = b.dataset.cuBloque !== cuentaTipo; });
+    const n = { repartidores: RIDERS.length, comercios: COMERCIOS.length };
+    $$('[data-cu-n]').forEach((el) => { const k = n[el.dataset.cuN]; el.textContent = `${k} ${k === 1 ? 'cuenta' : 'cuentas'}`; });
+    if (cuentaTipo === 'repartidores') renderRepartidores(); else renderComercios();
   }
 
   // ---------- Repartidores: estadísticas por repartidor ----------
@@ -547,19 +589,20 @@
     $('#riders').innerHTML = RIDERS.map((r, idx) => {
       const s = statsR[idx];
       const color = COLORES_REP[idx % COLORES_REP.length];
-      const zonas = zonasDe(r.id);
+      const verDatos = fichasAbiertas.has(r.id);
       return `<article class="st-card" style="--c:${color}">
         <header class="st-cab"><span class="avatar lg rep" style="--c:${color}">${initials(r.nombre)}</span>
           <span class="st-quien"><b>${esc(r.nombre)}</b><small>${phone(r.celular)}</small></span></header>
-        ${cabPeriodo(s, true)}
+        ${pestanas(r.id, verDatos)}
+        ${verDatos ? fichaRepartidor(r) : `${cabPeriodo(s, true)}
         <dl class="st-datos">
           ${dato('menta', 'Efectividad', s.efectividad === null ? '—' : s.efectividad + '%', 'de los cerrados')}
           ${dato('cielo', 'Tiempo prom.', s.tiempo === null ? '—' : s.tiempo + '<small> min</small>', 'por entrega')}
           ${dato('coral', 'Novedades', s.novedades.toLocaleString('es-CO'), PERIODOS_ST[stPeriodo][1])}
           ${dato('lima', 'Cobrado', money(s.cobrado), 'contraentrega')}
           ${dato('ambar', 'Por cobrar', money(s.porCobrar), 'en ruta ahora')}
-          ${dato('lavanda', 'Zonas', zonas === null ? '—' : zonas, 'en el mapa')}
-        </dl>
+          ${dato('lavanda', 'Entregados', (s.entregados || 0).toLocaleString('es-CO'), PERIODOS_ST[stPeriodo][1])}
+        </dl>`}
       </article>`;
     }).join('');
   }
@@ -574,10 +617,12 @@
       const color = COLORES_REP[(i + 3) % COLORES_REP.length];
       const reps = [...new Set(lista.map(riderOf))].map((id) => rider(id).nombre.split(' ')[0]);
       const ticket = s.ticket ? s.ticket : lista.filter((o) => o.cobro).length ? Math.round(lista.filter((o) => o.cobro).reduce((x, o) => x + o.cobro, 0) / lista.filter((o) => o.cobro).length) : null;
+      const verDatos = fichasAbiertas.has(c.id);
       return `<article class="st-card" style="--c:${color}">
         <header class="st-cab"><span class="avatar lg rep" style="--c:${color}">${initials(c.nombre)}</span>
-          <span class="st-quien"><b>${esc(c.nombre)}</b><small>${esc(c.categoria)} · ${esc(c.zona)}</small></span></header>
-        <div class="st-hoy">${cabPeriodo(s, false)}<span class="st-chip">Cliente desde ${esc(c.desde)}</span></div>
+          <span class="st-quien"><b>${esc(c.nombre)}</b><small>${esc(TIPOS_COMERCIO[c.categoria] || c.categoria || '')}</small></span></header>
+        ${pestanas(c.id, verDatos)}
+        ${verDatos ? fichaComercio(c) : `<div class="st-hoy">${cabPeriodo(s, false)}<span class="st-chip">Cliente desde ${esc(c.desde)}</span></div>
         <dl class="st-datos">
           ${dato('menta', 'Efectividad', s.efectividad === null ? '—' : s.efectividad + '%', 'de los cerrados')}
           ${dato('cielo', 'Tiempo prom.', s.tiempo === null ? '—' : s.tiempo + '<small> min</small>', 'por entrega')}
@@ -585,8 +630,7 @@
           ${dato('lima', 'Recaudado', money(s.cobrado), 'contraentrega')}
           ${dato('ambar', 'Ticket prom.', ticket === null ? '—' : money(ticket), 'por pedido')}
           ${dato('lavanda', 'Repartidores', reps.length || '—', reps.join(', ') || 'sin asignar')}
-        </dl>
-        <p class="st-contacto">Celular: <b>${phone(c.celular)}</b></p>
+        </dl>`}
       </article>`;
     }).join('');
   }
@@ -840,6 +884,7 @@
       x.estado = 'pagada'; x.pagada = new Date().toISOString();
       saveLiq(d); renderLiquidacion(); toast('Marcado como pagado');
     },
+    ficha: (el) => { if (el.dataset.ver === 'datos') fichasAbiertas.add(el.dataset.id); else fichasAbiertas.delete(el.dataset.id); renderCuentas(); },
     'sol-contactada': (el) => {
       if (API) {
         LESesion.pedir('PATCH', `/api/admin/solicitudes/${el.dataset.id}`, { estado: 'contactada' })
@@ -905,7 +950,9 @@
     if (el) { const fn = actions[el.dataset.action]; if (fn) { e.preventDefault(); fn(el, e); } return; }
     const rp = e.target.closest('[data-res-periodo]');
     const sp = e.target.closest('[data-st-periodo]');
-    if (sp) { stPeriodo = sp.dataset.stPeriodo; renderRepartidores(); renderComercios(); return; }
+    if (sp) { stPeriodo = sp.dataset.stPeriodo; renderCuentas(); return; }
+    const cu = e.target.closest('[data-cuenta]');
+    if (cu) { cuentaTipo = cu.dataset.cuenta; renderCuentas(); return; }
     if (rp) { resPeriodo = rp.dataset.resPeriodo; $$('[data-res-periodo]').forEach((b) => b.setAttribute('aria-pressed', String(b === rp))); renderResumen(); countUp($('#view-resumen')); return; }
     if (!e.target.closest('.search')) cerrarBusqueda();
     // Cerrar menú de cuenta al hacer clic fuera

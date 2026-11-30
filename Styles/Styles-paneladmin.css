@@ -1358,3 +1358,20 @@ body[data-vista="mapa"] .topbar h1 { font-size: 1.375rem; }
 /* Lista vacía: sin animación ni desvanecido (el mensaje se lee completo) */
 .corredor:has(.rt-vacio) { -webkit-mask: none; mask: none; height: auto; }
 .corredor:has(.rt-vacio) > ul, .corredor:has(.rt-vacio) > ol { animation: none; }
+
+/* ===== Cuentas: repartidores y comercios en una sola vista ===== */
+.cu-tipo { width: fit-content; margin-bottom: 1.1rem; }
+.cu-tipo button svg { fill: none; }
+.cu-tipo button[data-cuenta="repartidores"][aria-pressed="true"] svg { background: var(--cielo); color: #12092E; }
+.cu-tipo button[data-cuenta="comercios"][aria-pressed="true"] svg { background: var(--ambar); color: #12092E; }
+@media (max-width: 640px) { .cu-tipo { width: 100%; } .cu-tipo button { flex: 1; } }
+/* Pestañas de cada tarjeta: Estadísticas / Datos */
+.st-pest { display: flex; gap: 4px; margin: 0.25rem 0 0.6rem; padding: 3px; border-radius: var(--r-md); background: rgba(127, 120, 180, 0.12); width: fit-content; }
+.st-pest button { padding: 5px 12px; border-radius: calc(var(--r-md) - 3px); font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
+.st-pest button[aria-pressed="true"] { background: var(--bg-panel); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+.st-ficha { display: grid; gap: 0; margin: 0; }
+.st-ficha > div { display: grid; grid-template-columns: 9.5rem 1fr; gap: 0.75rem; padding: 0.5rem 0; border-top: 1px solid var(--border); font-size: 0.875rem; }
+.st-ficha > div:first-child { border-top: 0; }
+.st-ficha dt { color: var(--muted); }
+.st-ficha dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.st-ficha a { color: inherit; }
