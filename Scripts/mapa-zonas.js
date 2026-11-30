@@ -254,6 +254,13 @@
   const PALETA_LOC = ['#8FD3FF', '#FFB547', '#B79CFF', '#5EE0B8', '#FF8FB1', '#C7E356', '#5B8CFF', '#FFD97A', '#E58CF2', '#43C6E8',
     '#FF9F6E', '#9BE38A', '#9F7BFF', '#FF7A9C', '#2FD3A8', '#F2C14E', '#7FB0FF', '#F7A6D4', '#B5DB2E', '#8C6BFF',
     '#FFC1A1', '#6FE3E3', '#D6A8FF', '#FFE08A', '#4FA3FF', '#A8EFC9', '#FF9E9E', '#C6B6FF', '#E8F08A', '#9AD0F5', '#FFAEC2'];
+  // k de 0 a 1: celeste suave → lima → ámbar → coral
+  function colorCalor(k) {
+    const pasos = [[143, 211, 255], [181, 219, 46], [255, 181, 71], [255, 107, 131]];
+    const x = Math.max(0, Math.min(1, k)) * (pasos.length - 1), i = Math.min(pasos.length - 2, Math.floor(x)), f = x - i;
+    const c = pasos[i].map((v, j) => Math.round(v + (pasos[i + 1][j] - v) * f));
+    return `rgba(${c[0]},${c[1]},${c[2]},${0.25 + 0.45 * k})`;
+  }
   const hexA = (h, a) => `rgba(${parseInt(h.slice(1, 3), 16)},${parseInt(h.slice(3, 5), 16)},${parseInt(h.slice(5, 7), 16)},${a})`;
   const colorLocalidad = (i, a = 1) => hexA(PALETA_LOC[i % PALETA_LOC.length], a);
 
@@ -303,13 +310,14 @@
   const API = !!(window.LESesion && LESesion.real);
   const TXT_GUARDA = API ? 'Se guarda en el servidor' : 'Se guarda en este navegador';
   async function cargarDelServidor() {
-    const [reps, ar, zs] = await Promise.all([
-      LESesion.pedir('GET', '/api/admin/repartidores'), LESesion.pedir('GET', '/api/admin/areas'), LESesion.pedir('GET', '/api/admin/zonas')]);
+    // Las zonas fijas ya no existen: el día se reparte por localidad o UPZ (despacho)
+    const [reps, ar] = await Promise.all([LESesion.pedir('GET', '/api/admin/repartidores'), LESesion.pedir('GET', '/api/admin/areas')]);
     window.LEAdmin = window.LEAdmin || { riders: [] };
     const lista = window.LEAdmin.riders;
-    if (!lista.length) lista.splice(0, 0, ...reps.repartidores.filter((x) => x.estado !== 'retirado').map((x) => ({ id: x.id, nombre: x.nombre, celular: x.celular })));
+    const activos = reps.repartidores.filter((x) => x.estado === 'activo').map((x) => ({ id: x.id, nombre: x.nombre, celular: x.celular, minutos: x.minutos_entrega }));
+    lista.splice(0, lista.length, ...activos);
     areas = ar.features.length ? areasDeGeoJSON(ar) : [];
-    zonas = zs.features.length ? deGeoJSON(zs).zonas : [];
+    zonas = [];
   }
   let enviando = 0, pendienteEnvio = false;
   async function enviarAlServidor() {
@@ -319,7 +327,6 @@
     if (el) { el.textContent = 'Guardando…'; el.classList.remove('ok'); }
     try {
       if (puedeAreas) await LESesion.pedir('PUT', '/api/sistema/areas', areasGeoJSON());
-      await LESesion.pedir('PUT', '/api/admin/zonas', aGeoJSON());
       if (el) { el.textContent = 'Guardado en el servidor'; el.classList.add('ok'); clearTimeout(avisoGuardado); avisoGuardado = setTimeout(() => { el.classList.remove('ok'); el.textContent = TXT_GUARDA; }, 1800); }
     } catch (e) {
       // La base no aceptó el cambio: se muestra por qué y se vuelve a lo que hay guardado
@@ -513,10 +520,15 @@ COMMIT;
 
   // ---------- Estadísticas ----------
   let periodo = 'hoy';
-  const PERIODOS = { hoy: [1, 'hoy'], mes: [26, 'en 1 mes'], semestre: [156, 'en 6 meses'], anio: [312, 'en 1 año'], historico: [720, 'en total'] };
+  const PERIODOS = { hoy: [1, 'hoy'], semana: [6, 'en 1 semana'], mes: [26, 'en 1 mes'], semestre: [156, 'en 1 semestre'], anio: [312, 'en 1 año'], historico: [720, 'en total'] };
   const factor = () => PERIODOS[periodo][0];
   const textoPeriodo = () => PERIODOS[periodo][1];
   function statsLocalidad(t) {
+    if (despacho()) {
+      const c = CONTEOS.get(t.id) || { total: 0, abiertos: 0, sin_asignar: 0 };
+      const nivel = NIVELES.find((n) => c.total / factor() >= n.min) || NIVELES[NIVELES.length - 1];
+      return { pedidos: c.total, abiertos: c.abiertos, sinAsignar: c.sin_asignar, tiempo: null, nivel, entregados: 0, novedades: 0, enCurso: 0, cubre: [], km2: areaKm2(t) };
+    }
     const [p, tiempo] = DEMANDA[t.id] || [0, 0];
     const pedidos = Math.round(p * factor());
     const nivel = NIVELES.find((n) => p >= n.min);
@@ -582,6 +594,7 @@ COMMIT;
       territorio = gj.features.map((f) => ({ ...f.properties, partes: partesDe(f.geometry) })).filter((t) => t.partes.length);
       if (tipo === 'localidades') { tipo = 'reparto'; elegida = null; }
       generar(); pintarCalor(); cacheCruce.clear(); pintarPaneles(); marcarCapas(); arrancar();
+      dsp.clave = ''; cargarConteos();
     }).catch(() => { delete cacheDivision[d]; aviso(d === 'upz' ? 'No se pudieron cargar las UPZ.' : 'No se pudieron cargar las localidades.', 'error'); });
   }
   const marcarCapas = () => $$('[data-capa]').forEach((b) => {
@@ -590,6 +603,34 @@ COMMIT;
   });
   let modo = 'ver';
   let elegida = null;        // índice en la lista del tipo activo
+  // ---------- Despacho del día (panel admin con servidor) ----------
+  //  Recogida: pedidos por recoger, agrupados donde está el comercio. Entrega: pedidos abiertos, donde está el destino.
+  //  El calor pinta cada localidad o UPZ según sus pedidos; al elegir una se reparten sus pedidos entre repartidores.
+  const despacho = () => API && !puedeAreas;
+  let modoOp = 'entrega', nombres = true, CONTEOS = new Map();
+  let dsp = { clave: '', pedidos: [], cargando: false, forma: 'iguales', elegidos: new Set(), cambios: new Map() };
+  const capaApi = () => (division === 'upz' ? 'upz' : 'localidad');
+  const PERIODO_API = { hoy: 'dia', semana: 'semana', mes: 'mes', semestre: 'semestre', anio: 'ano', historico: 'historico' };
+  async function cargarConteos() {
+    if (!despacho()) return;
+    try {
+      const d = await LESesion.pedir('GET', `/api/admin/despacho?modo=${modoOp}&capa=${capaApi()}&periodo=${PERIODO_API[periodo] || 'dia'}`);
+      CONTEOS = new Map(d.conteos.map((c) => [c.territorio_id, c]));
+    } catch (e) { aviso(`No se pudieron cargar los pedidos: ${e.message}`, 'error'); }
+    pintarPaneles(); arrancar();
+  }
+  // Los más rápidos primero (minutos promedio por entrega; sin historial, al final)
+  const porVelocidad = (ids) => [...ids].sort((a, b) => (riders().find((x) => x.id === a)?.minutos ?? 1e9) - (riders().find((x) => x.id === b)?.minutos ?? 1e9));
+  // Partes iguales: a cada uno lo mismo; lo que sobra, uno por uno a los más rápidos. Los pedidos van en orden
+  // de dirección, así a cada repartidor le tocan direcciones seguidas.
+  function partesIguales(pedidos, ids) {
+    const orden = porVelocidad(ids), n = pedidos.length, k = orden.length;
+    const cuantos = orden.map((_, i) => Math.floor(n / k) + (i < n % k ? 1 : 0));
+    const plan = []; let j = 0;
+    orden.forEach((id, i) => { for (let c = 0; c < cuantos[i]; c++) plan.push({ pedido_id: pedidos[j++].id, repartidor_id: id }); });
+    return { plan, cuantos: new Map(orden.map((id, i) => [id, cuantos[i]])) };
+  }
+  const colRep = () => (modoOp === 'recogida' ? 'repartidor_recoge_id' : 'repartidor_entrega_id');
   let encima = null;
   let dibujo = [], prueba = null, cursor = null, callesSucias = true, arrastre = null, paneo = null, repNuevo = null;
   const capaCalles = document.createElement('canvas');
@@ -776,11 +817,15 @@ COMMIT;
     if (capas.localidades) {
       territorio.forEach((t, i) => {
         trazar(t);
-        if (t.tipo !== 'rural') { ctx.fillStyle = colorLocalidad(i, zonas.length ? T().alfaLoc * 0.6 : T().alfaLoc); ctx.fill('evenodd'); }
+        if (despacho() && capas.calor) {   // calor por territorio: más intenso donde hay más pedidos
+          const c = CONTEOS.get(t.id), max = Math.max(1, ...[...CONTEOS.values()].map((x) => x.total));
+          const k = c ? c.total / max : 0;
+          ctx.fillStyle = k ? colorCalor(k) : 'rgba(127,120,180,.06)'; ctx.fill('evenodd');
+        } else if (t.tipo !== 'rural') { ctx.fillStyle = colorLocalidad(i, zonas.length ? T().alfaLoc * 0.6 : T().alfaLoc); ctx.fill('evenodd'); }
         ctx.strokeStyle = T().borde; ctx.lineWidth = 0.7; ctx.setLineDash(t.aproximado ? [1.5, 4] : [3, 4]); ctx.stroke(); ctx.setLineDash([]);
       });
     }
-    if (capas.calor) { ctx.globalAlpha = zonas.length ? 0.6 : 1; ctx.drawImage(capaCalor, panX, panY, W * zoom, H * zoom); ctx.globalAlpha = 1; }
+    if (capas.calor && !despacho()) { ctx.globalAlpha = zonas.length ? 0.6 : 1; ctx.drawImage(capaCalor, panX, panY, W * zoom, H * zoom); ctx.globalAlpha = 1; }
     zonas.forEach((z) => {
       trazar(z);
       if (z.activa === false) {   // inactiva: no recibe pedidos
@@ -810,7 +855,7 @@ COMMIT;
       ctx.strokeStyle = T().resalte; ctx.lineWidth = 2.6; ctx.stroke();
     }
     // nombres
-    if (capas.localidades && tipo !== 'areas') {   // al editar áreas mandan sus etiquetas
+    if (capas.localidades && nombres && tipo !== 'areas') {   // al editar áreas mandan sus etiquetas
       ctx.font = `600 ${fs}px ${FUENTE_UI}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       territorio.forEach((z, i) => {
         const sel = tipo === 'localidades' && i === elegida;
@@ -829,7 +874,8 @@ COMMIT;
         if (x < -80 || y < -20 || x > W + 80 || y > H + 20) return;
         const corto = z.nombre.replace(/^(Funza|Soacha) · /, '').replace(/^Comuna (\d) · /, 'C$1 · ').split(' · ')[0];
         if (!sel && (zoom < 1.6 && areaKm2(z) < 6 || W < 640 && zoom < 2.2)) return;   // nombres chicos (o en pantallas chicas) solo al acercar
-        etiqueta(corto, x, y, T().etiFondo, T().etiTexto);
+        const n = despacho() ? (CONTEOS.get(z.id) || {}).total : 0;
+        etiqueta(n ? `${corto} · ${n}` : corto, x, y, T().etiFondo, T().etiTexto);
       });
     }
     if (tipo === 'areas') {
@@ -867,7 +913,7 @@ COMMIT;
   const nivelPill = (n) => `<span class="mz-nivel" data-nivel="${n.id}">${n.label}</span>`;
   const munTexto = (m) => (m === 'bogota' ? 'Bogotá D.C.' : `${MUNICIPIOS[m] || m}, Cundinamarca`);
   const areaTexto = (id) => { const a = areaDe(id); return a ? `${esc(a.nombre)} · envío ${pesos(a.tarifa)}${a.activa === false ? ' · área inactiva' : ''}` : munTexto(id); };
-  const tipoTexto = { localidad: 'Localidad', sector: 'Sector urbano', comuna: 'Comuna', rural: 'Zona rural' };
+  const tipoTexto = { localidad: 'Localidad', upz: 'UPZ', sector: 'Sector urbano', comuna: 'Comuna', rural: 'Zona rural' };
   const kpi = (tono, label, valor, pie, icono) => `<div class="kpi" data-tono="${tono}"><span class="kpi-label"><i class="kpi-ico">${icono}</i>${label}</span><span class="kpi-value">${valor}</span><span class="kpi-foot">${pie}</span></div>`;
   const ICO = {
     pin: '<svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12Z"/><circle cx="12" cy="9" r="2.5"/></svg>',
@@ -940,6 +986,7 @@ COMMIT;
   function pintarLista() {
     const box = $('#mz-lista');
     if (tipo === 'areas') { pintarListaAreas(box); return; }
+    if (despacho()) { pintarListaDespacho(box); return; }
     const conZonas = riders().map((r) => ({ id: r.id, nombre: r.nombre, color: riderColor(r.id) }))
       .map((g) => ({ ...g, mias: zonas.map((z, i) => [z, i]).filter(([z]) => z.repartidores.includes(g.id)) }))
       .filter((g) => g.mias.length);
@@ -977,6 +1024,80 @@ COMMIT;
       }).join('');
     }
     box.innerHTML = html;
+  }
+
+  function pintarListaDespacho(box) {
+    const nom = division === 'upz' ? 'UPZ' : 'Localidades';
+    $('#mz-lista-titulo').textContent = `${nom} · ${modoOp === 'recogida' ? 'recogidas' : 'entregas'}`;
+    $('#mz-lista-sub').textContent = 'pedidos ' + textoPeriodo();
+    if (!capas.localidades) { box.innerHTML = '<li class="mz-vacio">Prende Localidades o UPZ para ver y repartir los pedidos.</li>'; return; }
+    const st = territorio.map(statsLocalidad);
+    const orden = territorio.map((_, i) => i).filter((i) => st[i].pedidos || st[i].abiertos).sort((x, y) => st[y].sinAsignar - st[x].sinAsignar || st[y].pedidos - st[x].pedidos);
+    const max = Math.max(1, ...st.map((x) => x.pedidos));
+    const sinAsignar = st.reduce((n, x) => n + x.sinAsignar, 0);
+    box.innerHTML = (sinAsignar ? `<li class="mz-sep"><b>${fmt(sinAsignar)} pedido${sinAsignar === 1 ? '' : 's'} sin ${modoOp === 'recogida' ? 'quién los recoja' : 'quién los entregue'}</b><small>elige una para repartir</small></li>` : '')
+      + (orden.length ? orden.map((i) => {
+        const t = territorio[i], s2 = st[i], act = tipo === 'localidades' && elegida === i;
+        return `<li><button type="button" class="mz-fila${act ? ' activa' : ''}" data-mz-loc="${i}" aria-pressed="${act}">
+          <span class="mz-fila-top"><b>${esc(t.nombre)}</b>${s2.sinAsignar ? `<span class="mz-nivel" data-nivel="caliente">${fmt(s2.sinAsignar)} sin asignar</span>` : (s2.abiertos ? '<span class="mz-nivel" data-nivel="tranquila">Asignados</span>' : '')}</span>
+          <span class="mz-barra"><i style="--w:${(s2.pedidos / max) * 100}%;--c:${colorCalor(s2.pedidos / max)}"></i></span>
+          <span class="mz-fila-datos"><span>${fmt(s2.pedidos)} pedidos ${textoPeriodo()}</span><span>${fmt(s2.abiertos)} abiertos</span></span>
+        </button></li>`;
+      }).join('') : `<li class="mz-vacio">No hay pedidos ${textoPeriodo()} para ${modoOp === 'recogida' ? 'recoger' : 'entregar'}.</li>`);
+  }
+
+  // ---------- Panel de reparto de una localidad o UPZ ----------
+  function pintarDespacho(box, t) {
+    const clave = `${modoOp}|${capaApi()}|${t.id}`;
+    if (dsp.clave !== clave) {
+      dsp = { clave, pedidos: [], cargando: true, forma: dsp.forma, elegidos: new Set(), cambios: new Map() };
+      LESesion.pedir('GET', `/api/admin/despacho/pedidos?modo=${modoOp}&capa=${capaApi()}&territorio=${encodeURIComponent(t.id)}`)
+        .then((d) => { if (dsp.clave === clave) { dsp.pedidos = d.pedidos; dsp.cargando = false; pintarDetalle(); } })
+        .catch((e) => { dsp.cargando = false; aviso(e.message, 'error'); pintarDetalle(); });
+    }
+    const s = statsLocalidad(t), ped = dsp.pedidos, col = colRep(), reps = riders();
+    const accion = modoOp === 'recogida' ? 'recoger' : 'entregar';
+    const actual = (p) => (dsp.cambios.has(p.id) ? dsp.cambios.get(p.id) : p[col]);
+    const cuenta = new Map(); ped.forEach((p) => { const k = actual(p) || ''; cuenta.set(k, (cuenta.get(k) || 0) + 1); });
+    const barra = ped.length ? `<div class="dsp-barra">${[...cuenta.entries()].map(([id, n]) => `<i style="--w:${(n / ped.length) * 100}%;--c:${id ? riderColor(id) : 'rgba(127,120,180,.35)'}" title="${esc(id ? riderNombre(id) : 'Sin asignar')}: ${n}"></i>`).join('')}</div>
+      <p class="dsp-leyenda">${[...cuenta.entries()].map(([id, n]) => `<span><i style="--c:${id ? riderColor(id) : 'rgba(127,120,180,.5)'}"></i>${esc(id ? riderNombre(id).split(' ')[0] : 'Sin asignar')} <b>${n}</b></span>`).join('')}</p>` : '';
+    let cuerpo;
+    if (dsp.cargando) cuerpo = '<p class="mz-vacio">Cargando pedidos…</p>';
+    else if (!ped.length) cuerpo = `<p class="mz-vacio">No hay pedidos abiertos para ${accion} aquí.</p>`;
+    else if (!reps.length) cuerpo = '<p class="mz-consejo alerta">No hay repartidores activos. Regístralos con un enlace en <b>Enlaces</b>.</p>';
+    else if (dsp.forma === 'iguales') {
+      const ids = [...dsp.elegidos];
+      const vista = ids.length ? partesIguales(ped, ids).cuantos : null;
+      cuerpo = `<p class="dsp-ayuda">Elige los repartidores: los ${fmt(ped.length)} pedidos se reparten en partes iguales. Si sobra alguno, se lo lleva el más rápido.</p>
+        <div class="dsp-reps">${reps.map((r) => `<button type="button" class="dsp-rep" data-dsp-rep="${esc(r.id)}" aria-pressed="${dsp.elegidos.has(r.id)}" style="--c:${riderColor(r.id)}">
+          <span class="mz-avatar" style="--c:${riderColor(r.id)}">${iniciales(r.nombre)}</span><span><b>${esc(r.nombre)}</b><small>${r.minutos ? `${r.minutos} min por entrega` : 'sin historial'}</small></span>
+          ${vista && vista.has(r.id) ? `<em>${vista.get(r.id)}</em>` : ''}</button>`).join('')}</div>
+        <div class="mz-acciones"><button type="button" class="mz-btn-lima" data-dsp-accion="repartir" ${ids.length ? '' : 'disabled'}>Repartir ${fmt(ped.length)} pedido${ped.length === 1 ? '' : 's'}</button></div>`;
+    } else {
+      cuerpo = `<p class="dsp-ayuda">Elige quién ${modoOp === 'recogida' ? 'recoge' : 'entrega'} cada pedido.</p>
+        <ul class="dsp-lista">${ped.map((p) => `<li><span class="dsp-ped"><b>${esc(modoOp === 'recogida' ? p.comercio : p.destinatario_nombre)}</b><small>${esc(modoOp === 'recogida' ? p.comercio_direccion : p.direccion)} · ${esc(p.codigo)}</small></span>
+          <select class="select dsp-sel" data-dsp-pedido="${esc(p.id)}"><option value="">Sin asignar</option>${reps.map((r) => `<option value="${esc(r.id)}"${actual(p) === r.id ? ' selected' : ''}>${esc(r.nombre)}</option>`).join('')}</select></li>`).join('')}</ul>
+        <div class="mz-acciones"><button type="button" class="mz-btn-lima" data-dsp-accion="guardar" ${dsp.cambios.size ? '' : 'disabled'}>Guardar ${dsp.cambios.size ? `(${dsp.cambios.size})` : ''}</button></div>`;
+    }
+    box.innerHTML = `
+      <header class="mz-det-cab"><div><small>${modoOp === 'recogida' ? 'Recogidas' : 'Entregas'} · ${esc(tipoTexto[t.tipo] || 'Zona')} · ${munTexto(t.municipio)}</small><h3>${esc(t.nombre.replace(/^(Funza|Soacha) · /, ''))}</h3></div>
+        <button type="button" class="mz-cerrar" data-mz-accion="cerrar" aria-label="Cerrar detalle">×</button></header>
+      <dl class="mz-det-datos">
+        <div data-tono="cielo"><dt>Pedidos ${textoPeriodo()}</dt><dd>${fmt(s.pedidos)}</dd></div><div data-tono="lavanda"><dt>Abiertos</dt><dd>${fmt(s.abiertos)}</dd></div><div data-tono="coral"><dt>Sin asignar</dt><dd>${fmt(s.sinAsignar)}</dd></div>
+      </dl>
+      ${barra}
+      ${ped.length && reps.length ? `<div class="seg seg-sm dsp-forma" role="group" aria-label="Cómo repartir">
+        <button type="button" data-dsp-forma="iguales" aria-pressed="${dsp.forma === 'iguales'}">Partes iguales</button>
+        <button type="button" data-dsp-forma="especifico" aria-pressed="${dsp.forma === 'especifico'}">Específico</button></div>` : ''}
+      ${cuerpo}`;
+  }
+  async function guardarDespacho(asignaciones, msg) {
+    try {
+      const r = await LESesion.pedir('POST', '/api/admin/despacho/asignar', { modo: modoOp, asignaciones });
+      aviso(`${msg} · ${r.asignados} cambio${r.asignados === 1 ? '' : 's'}`);
+      dsp.clave = '';   // recarga la lista del territorio
+      await cargarConteos();
+    } catch (e) { aviso(e.message, 'error'); }
   }
 
   function pintarDetalleArea(box) {
@@ -1051,9 +1172,10 @@ COMMIT;
     if (elegida === null || !L[elegida]) {
       box.innerHTML = modo === 'editar'
           ? `<p class="mz-vacio">Toca una zona para editarla. Arrastra un vértice para moverlo (los compartidos con zonas vecinas se mueven juntos; con <kbd>Alt</kbd> solo ese), arrastra un punto medio para agregar uno y haz doble clic en un vértice para borrarlo.</p>`
-          : `<p class="mz-vacio">Toca una zona o una localidad para ver su detalle.</p>`;
+          : `<p class="mz-vacio">${despacho() ? `Toca una ${division === 'upz' ? 'UPZ' : 'localidad'} para repartir sus ${modoOp === 'recogida' ? 'recogidas' : 'entregas'}.` : 'Toca una zona o una localidad para ver su detalle.'}</p>`;
       return;
     }
+    if (tipo === 'localidades' && despacho()) { pintarDespacho(box, L[elegida]); return; }
     if (tipo === 'localidades') {
       const t = L[elegida], s = statsLocalidad(t);
       const pct = s.pedidos ? Math.round((s.entregados / s.pedidos) * 100) : 0;
@@ -1345,7 +1467,38 @@ COMMIT;
   function cerrarMenu() { const m = $('#mz-menu'); if (m) { m.hidden = true; $('[data-mz-accion="menu"]').setAttribute('aria-expanded', 'false'); } }
   function enlazarHerramientas() {
     const vista = $('#view-mapa');
+    vista.addEventListener('change', (e) => {
+      const sel = e.target.closest('[data-dsp-pedido]');
+      if (!sel) return;
+      const p = dsp.pedidos.find((x) => x.id === sel.dataset.dspPedido);
+      const v = sel.value || null;
+      if (p && (p[colRep()] || null) === v) dsp.cambios.delete(p.id); else dsp.cambios.set(sel.dataset.dspPedido, v);
+      pintarDetalle();
+    });
     vista.addEventListener('click', (e) => {
+      const bOp = e.target.closest('[data-modo-op]');
+      if (bOp) {
+        modoOp = bOp.dataset.modoOp; elegida = tipo === 'localidades' ? elegida : null; dsp.clave = '';
+        $$('[data-modo-op]').forEach((b) => b.setAttribute('aria-pressed', String(b === bOp)));
+        cargarConteos(); return;
+      }
+      if (e.target.closest('[data-nombres]')) {
+        nombres = !nombres; e.target.closest('[data-nombres]').setAttribute('aria-pressed', String(nombres)); arrancar(); return;
+      }
+      const fo = e.target.closest('[data-dsp-forma]');
+      if (fo) { dsp.forma = fo.dataset.dspForma; pintarDetalle(); return; }
+      const rp = e.target.closest('[data-dsp-rep]');
+      if (rp) { const id = rp.dataset.dspRep; dsp.elegidos.has(id) ? dsp.elegidos.delete(id) : dsp.elegidos.add(id); pintarDetalle(); return; }
+      const da = e.target.closest('[data-dsp-accion]');
+      if (da) {
+        if (da.dataset.dspAccion === 'repartir') {
+          const { plan, cuantos } = partesIguales(dsp.pedidos, [...dsp.elegidos]);
+          guardarDespacho(plan, [...cuantos].map(([id, n]) => `${riderNombre(id).split(' ')[0]} ${n}`).join(' · '));
+        } else if (da.dataset.dspAccion === 'guardar') {
+          guardarDespacho([...dsp.cambios].map(([pedido_id, repartidor_id]) => ({ pedido_id, repartidor_id })), 'Asignación guardada');
+        }
+        return;
+      }
       const t = e.target.closest('[data-mz-tipo]');
       if (t) { cambiarTipo(t.dataset.mzTipo); return; }
       const capa = e.target.closest('[data-capa]');
@@ -1361,7 +1514,7 @@ COMMIT;
         marcarCapas(); arrancar(); return;
       }
       const per = e.target.closest('[data-periodo]');
-      if (per) { periodo = per.dataset.periodo; $$('#mz-periodo button').forEach((b) => b.setAttribute('aria-pressed', b === per)); pintarPaneles(); return; }
+      if (per) { periodo = per.dataset.periodo; $$('#mz-periodo button').forEach((b) => b.setAttribute('aria-pressed', b === per)); pintarPaneles(); cargarConteos(); return; }
       const m = e.target.closest('[data-mz-modo]');
       if (m) { if (m.dataset.mzModo !== 'ver' && tipo !== 'reparto' && tipo !== 'areas') { tipo = 'reparto'; elegida = null; } cambiarModo(m.dataset.mzModo); pintarLista(); arrancar(); return; }
       const filaLoc = e.target.closest('[data-mz-loc]');
@@ -1533,6 +1686,7 @@ COMMIT;
       });
     }
     tipo = 'reparto'; cambiarModo(modo); pintarPaneles(); arrancar();
+    if (despacho()) { cargarConteos(); if (!montar.refresco) montar.refresco = setInterval(() => { if (!document.hidden && canvas.offsetParent !== null) cargarConteos(); }, 30000); }
     requestAnimationFrame(() => { medir(); arrancar(); });
   }
 

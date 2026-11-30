@@ -165,7 +165,7 @@
     resumen: { title: 'Resumen del día', render: renderResumen },
     pedidos: { title: 'Pedidos', render: renderPedidos },
     cuentas: { title: 'Repartidores y comercios', render: renderCuentas },
-    mapa: { title: 'Mapa de zonas', render: () => window.LEMapa && window.LEMapa.montar() },
+    mapa: { title: 'Mapa de despacho', render: () => window.LEMapa && window.LEMapa.montar() },
     enlaces: { title: 'Enlaces de registro', render: renderEnlaces },
     intercambio: { title: 'Intercambio de repartidor', render: renderIntercambio },
     liquidacion: { title: 'Liquidación', render: renderLiquidacion },
@@ -320,7 +320,14 @@
         <span><b>${r.nombre}</b><small>${phone(r.celular)}</small></span>
         <span class="group-count">${mine.length} pedido${mine.length === 1 ? '' : 's'}</span></header>
         <div class="rows">${mine.map(orderRow).join('')}</div></section>`;
-    }).join('');
+    }).join('') + (() => {
+      // Los que todavía no tienen quién los entregue (se reparten en Mapa → Entrega)
+      const sin = list.filter((o) => !riderOf(o) || !RIDERS.some((r) => r.id === riderOf(o)));
+      return sin.length ? `<section class="group"><header class="group-head"><span class="avatar rep">—</span>
+        <span><b>Sin asignar</b><small>se reparten en Mapa → Entrega</small></span>
+        <span class="group-count">${sin.length} pedido${sin.length === 1 ? '' : 's'}</span></header>
+        <div class="rows">${sin.map(orderRow).join('')}</div></section>` : '';
+    })();
   }
 
   // ---------- Buscador global ----------
@@ -428,7 +435,7 @@
   function drawerSoporte(o) {
     const sig = SIGUIENTES[o.estado] || [];
     const abierto = !FINALES.includes(o.estado);
-    const opciones = (sel) => RIDERS.map((r) => `<option value="${r.id}"${sel === r.id ? ' selected' : ''}>${esc(r.nombre)}</option>`).join('');
+    const opciones = (sel) => `<option value=""${sel ? '' : ' selected'}>Sin asignar</option>` + RIDERS.map((r) => `<option value="${r.id}"${sel === r.id ? ' selected' : ''}>${esc(r.nombre)}</option>`).join('');
     return `
       <p class="label" id="lbl-estado">${sig.length ? 'Soporte: cerrar o avanzar' : 'Estado'}</p>
       ${sig.length ? `<div class="seg" role="group" aria-labelledby="lbl-estado">

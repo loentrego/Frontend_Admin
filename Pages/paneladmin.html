@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../Styles/Styles-paneladmin.css?v=42">
+<link rel="stylesheet" href="../Styles/Styles-paneladmin.css?v=43">
 <script>(function(){var t=localStorage.getItem('loentrego-admin-tema')||'auto';document.documentElement.dataset.tema=t;})();</script>
 <script src="../Scripts/sesion.js?v=2"></script>
 <script>window.LEYo = LESesion.proteger({ mostrar: false });   /* se muestra cuando el panel ya tiene los datos */</script>
@@ -176,15 +176,26 @@
     <!-- ===== Mapa de zonas (pantalla completa, menús flotantes) ===== -->
     <section class="view mz-full" id="view-mapa" data-tipo="localidades" data-modo="ver" data-detalle="no" hidden>
       <div class="mz-lienzo">
-        <canvas id="mz-mapa" role="img" aria-label="Mapa de Bogotá, Funza y Soacha con localidades, zonas de reparto y demanda de pedidos"></canvas>
+        <canvas id="mz-mapa" role="img" aria-label="Mapa de Bogotá, Funza y Soacha con localidades o UPZ y los pedidos por recoger o entregar"></canvas>
         <div class="mz-tip" id="mz-tip" hidden></div>
 
-        <!-- Siempre visible: periodo -->
+        <!-- Siempre visible: recogida o entrega, y el periodo -->
         <div class="mz-flota mz-arriba-izq">
+          <div class="mz-tipo mz-op" role="group" aria-label="Qué se reparte">
+            <button type="button" data-modo-op="recogida" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5 4.5 4h15L21 9.5M3 9.5h18M5 12v8h14v-8"/><path d="M12 13v5M9.5 15.5 12 18l2.5-2.5"/></svg>
+              <span><b>Recogida</b><small>dónde recoger</small></span>
+            </button>
+            <button type="button" data-modo-op="entrega" aria-pressed="true">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.1-7-11.5a7 7 0 1 1 14 0C19 14.9 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+              <span><b>Entrega</b><small>a dónde llevar</small></span>
+            </button>
+          </div>
           <div class="seg seg-sm" id="mz-periodo" role="group" aria-label="Periodo">
-            <button type="button" data-periodo="hoy" aria-pressed="true">Hoy</button>
+            <button type="button" data-periodo="hoy" aria-pressed="true">1 día</button>
+            <button type="button" data-periodo="semana" aria-pressed="false">1 semana</button>
             <button type="button" data-periodo="mes" aria-pressed="false">1 mes</button>
-            <button type="button" data-periodo="semestre" aria-pressed="false">6 meses</button>
+            <button type="button" data-periodo="semestre" aria-pressed="false">1 semestre</button>
             <button type="button" data-periodo="anio" aria-pressed="false">1 año</button>
             <button type="button" data-periodo="historico" aria-pressed="false">Histórico</button>
           </div>
@@ -192,15 +203,11 @@
 
         <!-- Herramientas: cambian según el tipo de zona -->
         <div class="mz-flota mz-arriba-der">
-          <div class="seg" id="mz-modo" role="group" aria-label="Modo">
-            <button type="button" data-mz-modo="ver" aria-pressed="true">Ver</button>
-            <button type="button" data-mz-modo="editar" aria-pressed="false">Editar</button>
-            <button type="button" class="mz-nueva" data-mz-modo="dibujar" aria-pressed="false">+ Nueva zona</button>
-          </div>
           <div class="chips" id="mz-capas" role="toolbar" aria-label="Capas del mapa">
             <button type="button" class="chip" data-capa="localidades" aria-pressed="true">Localidades</button>
             <button type="button" class="chip" data-capa="upz" aria-pressed="false" title="Unidades de Planeamiento Zonal de Bogotá (en Soacha y Funza, sus comunas y sectores)">UPZ</button>
             <button type="button" class="chip" data-capa="calor" aria-pressed="true">Calor</button>
+            <button type="button" class="chip" data-nombres aria-pressed="true" title="Mostrar u ocultar los nombres en el mapa">Nombres</button>
           </div>
           <input type="file" id="mz-archivo" accept=".geojson,.json,application/geo+json,application/json" hidden>
         </div>
@@ -209,7 +216,7 @@
         <aside class="mz-flota mz-panel" aria-label="Detalle del mapa">
           <article class="mz-tarjeta mz-detalle" id="mz-detalle" aria-live="polite"></article>
           <article class="mz-tarjeta mz-lista-card">
-            <header class="card-head"><h2 id="mz-lista-titulo">Zonas de reparto</h2><span class="mz-sub" id="mz-lista-sub"></span></header>
+            <header class="card-head"><h2 id="mz-lista-titulo">Pedidos</h2><span class="mz-sub" id="mz-lista-sub"></span></header>
             <ol class="mz-lista" id="mz-lista"></ol>
           </article>
         </aside>
@@ -221,10 +228,9 @@
         </div>
 
         <footer class="mz-flota mz-leyenda">
-          <span class="mz-ley"><i class="mz-ley-calor-i"></i>Calor: menos → más pedidos</span><span class="mz-ley">Cada localidad tiene su color</span>
+          <span class="mz-ley"><i class="mz-ley-calor-i"></i>Calor: menos → más pedidos</span>
           <span class="mz-ley"><i class="mz-guion"></i>Límite aproximado</span>
-          <span class="mz-ley"><i style="--c:#8FD3FF"></i>Cada color es un repartidor</span>
-          <span class="mz-guardado" id="mz-guardado">Se guarda en este navegador</span>
+          <span class="mz-guardado" id="mz-guardado">Se guarda en el servidor</span>
         </footer>
 
         <p class="mz-aviso" id="mz-aviso" role="status" hidden></p>
@@ -298,7 +304,7 @@
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <script src="../Scripts/vendor/polygon-clipping.min.js"></script>
-<script src="../Scripts/mapa-zonas.js?v=36"></script>
-<script src="../Scripts/Scripts-paneladmin.js?v=32"></script>
+<script src="../Scripts/mapa-zonas.js?v=37"></script>
+<script src="../Scripts/Scripts-paneladmin.js?v=33"></script>
 </body>
 </html>
