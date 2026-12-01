@@ -1833,3 +1833,7 @@ body[data-vista="mapa"] .topbar .account { position: absolute; right: 0; top: 50
 .mz-sep.mz-noent { flex-direction: column; align-items: flex-start; gap: 2px; }
 .mz-noent b { gap: 2px; }
 .bo-rep .avatar { --c: var(--lima); display: grid; place-items: center; border-radius: 16px; font-family: var(--font-display); font-weight: 700; }
+/* Interruptor de los pines de no entregados (fucsia); solo tiene sentido en Entrega */
+.mz-v2 .mzp-sw-pines[aria-pressed="true"] i { background: #E6007E; }
+#view-mapa:has([data-modo-op="recogida"][aria-pressed="true"]) .mzp-sw-pines { display: none; }
+#view-mapa:has(.mzp-sw-pines[aria-pressed="false"]) .mz-escala::after { display: none; }

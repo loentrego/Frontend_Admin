@@ -628,7 +628,7 @@ COMMIT;
   //  Recogida: pedidos por recoger, agrupados donde está el comercio. Entrega: pedidos abiertos, donde está el destino.
   //  El calor pinta cada localidad o UPZ según sus pedidos; al elegir una se reparten sus pedidos entre repartidores.
   const despacho = () => API && !esSistema;
-  let modoOp = 'entrega', nombres = true, CONTEOS = new Map();
+  let modoOp = 'entrega', nombres = true, verPines = true, CONTEOS = new Map();
   let dsp = { clave: '', pedidos: [], cargando: false, forma: 'iguales', elegidos: new Set(), cambios: new Map() };
   const capaApi = () => (division === 'upz' ? 'upz' : 'localidad');
   const PERIODO_API = { hoy: 'dia', semana: 'semana', mes: 'mes', semestre: 'semestre', anio: 'ano', historico: 'historico' };
@@ -918,7 +918,7 @@ COMMIT;
       ctx.strokeStyle = T().resalte; ctx.lineWidth = 2.6; ctx.stroke();
     }
     // nombres
-    if (capas.localidades && nombres && tipo !== 'areas') {   // al editar áreas mandan sus etiquetas
+    if (capas.localidades && (nombres || verPines) && tipo !== 'areas') {   // al editar áreas mandan sus etiquetas
       ctx.font = `600 ${fs}px ${FUENTE_UI}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       var pines = [];
       territorio.forEach((z, i) => {
@@ -941,8 +941,8 @@ COMMIT;
         const n = cc.total || 0, re = modoOp === 'entrega' ? (cc.reintentos || 0) : 0;
         const chico = !sel && (zoom < 1.6 && areaKm2(z) < 6 || W < 640 && zoom < 2.2);   // nombres chicos (o en pantallas chicas) solo al acercar
         // no entregados: pin fucsia encima del mapa (no cambia el color del polígono), se pinta al final
-        if (re) pines.push([re, x, chico ? y : y - 14]);
-        if (chico) return;
+        if (re && verPines) pines.push([re, x, chico || !nombres ? y : y - 14]);
+        if (chico || !nombres) return;
         etiqueta(n ? `${corto} · ${n}` : corto, x, y, T().etiFondo, T().etiTexto);
       });
       pines.forEach(([n, x, y]) => pinNoEntregado(n, x, y));
@@ -1758,6 +1758,9 @@ COMMIT;
         $$('[data-modo-op]').forEach((b) => b.setAttribute('aria-pressed', String(b === bOp)));
         if (pasar.activo) { pasar.sel = new Set(pedidosDe(pasar.de).map((p) => p.id)); }
         cargarConteos(); return;
+      }
+      if (e.target.closest('[data-pines]')) {
+        verPines = !verPines; e.target.closest('[data-pines]').setAttribute('aria-pressed', String(verPines)); arrancar(); return;
       }
       if (e.target.closest('[data-nombres]')) {
         nombres = !nombres; e.target.closest('[data-nombres]').setAttribute('aria-pressed', String(nombres)); arrancar(); return;

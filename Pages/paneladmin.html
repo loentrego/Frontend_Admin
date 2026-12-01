@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../Styles/Styles-paneladmin.css?v=73">
+<link rel="stylesheet" href="../Styles/Styles-paneladmin.css?v=74">
 <script>(function(){var t=localStorage.getItem('loentrego-admin-tema')||'auto';document.documentElement.dataset.tema=t;})();</script>
 <script src="../Scripts/sesion.js?v=5"></script>
 <script>window.LEYo = LESesion.proteger({ mostrar: false, operacion: true });   /* se muestra cuando el panel ya tiene los datos */</script>
@@ -225,6 +225,7 @@
               </div>
               <button type="button" class="mzp-sw" data-capa="calor" aria-pressed="true" title="Más intenso donde hay más pedidos"><i aria-hidden="true"></i>Calor</button>
               <button type="button" class="mzp-sw" data-nombres aria-pressed="true" title="Nombres de cada localidad o UPZ"><i aria-hidden="true"></i>Nombres</button>
+              <button type="button" class="mzp-sw mzp-sw-pines" data-pines aria-pressed="true" title="Pines fucsia con los pedidos no entregados"><i aria-hidden="true"></i>No entregados</button>
             </div>
             <input type="file" id="mz-archivo" accept=".geojson,.json,application/geo+json,application/json" hidden>
           </section>
@@ -319,7 +320,7 @@
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <script src="../Scripts/vendor/polygon-clipping.min.js"></script>
-<script src="../Scripts/mapa-zonas.js?v=55"></script>
+<script src="../Scripts/mapa-zonas.js?v=56"></script>
 <script src="../Scripts/Scripts-paneladmin.js?v=54"></script>
 </body>
 </html>
