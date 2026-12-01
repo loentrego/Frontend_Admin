@@ -1791,3 +1791,25 @@ body[data-vista="mapa"] .topbar .account { position: absolute; right: 0; top: 50
 /* Mapa: la escala cambia de color según Recogida / Entrega */
 #view-mapa:has([data-modo-op="recogida"][aria-pressed="true"]) .mz-escala i { background: linear-gradient(90deg, #FFECB3, #FFC857, #FF9628, #D65A00); }
 #view-mapa:has([data-modo-op="entrega"][aria-pressed="true"]) .mz-escala i { background: linear-gradient(90deg, #C4E8FF, #78BEFF, #3C82F5, #283CC8); }
+
+/* Escanear repartidor (bodega) dentro de Pedidos */
+#view-pedidos .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.bo-abrir { display: inline-flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px; border-radius: 14px; background: var(--lima); color: #12092E; text-align: left; order: 2; margin-left: auto; }
+.bo-abrir svg { width: 32px; height: 32px; padding: 6px; border-radius: 10px; background: rgba(18, 9, 46, .12); }
+.bo-abrir b { display: block; font-family: var(--font-display); font-size: .9375rem; }
+.bo-abrir small { display: block; font-size: .6875rem; opacity: .75; }
+.bo-abrir:hover { filter: brightness(1.05); }
+.bo-ov { position: fixed; inset: 0; z-index: 85; display: grid; place-items: start center; padding: 8vh 16px 16px; background: rgba(12, 8, 40, .55); overflow-y: auto; }
+.bo-ov[hidden] { display: none; }
+.bo-ventana { width: min(680px, 100%); padding: 18px 20px 20px; border-radius: 20px; background: var(--bg-panel); border: 1px solid var(--border-strong, var(--border)); box-shadow: 0 30px 60px -20px rgba(0, 0, 0, .5); }
+.bo-cab { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; }
+.bo-cab small { font-size: .75rem; color: var(--muted); }
+.bo-cab h3 { margin: 2px 0 0; font-family: var(--font-display); font-size: 1.25rem; }
+.bo-x { width: 36px; height: 36px; border-radius: 10px; font-size: 1.375rem; color: var(--muted); }
+.bo-x:hover { background: rgba(127, 120, 180, .14); color: var(--text); }
+.bo-ventana .bo-caja { max-width: none; }
+@media (max-width: 640px) { .bo-abrir { margin-left: 0; width: 100%; order: 0; } .bo-form { flex-wrap: wrap; } .bo-input { flex-basis: 100%; } }
+.bo-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.bo-form > .bo-input { flex: 1 1 260px; min-width: 0; width: auto; }
+.bo-form > .btn { flex: 0 0 auto; width: auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 18px; min-height: 52px; }
+.bo-form > .btn-ghost { background: transparent; color: var(--text); border: 1px solid var(--border-strong, var(--border)); }

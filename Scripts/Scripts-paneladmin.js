@@ -178,7 +178,6 @@
     pedidos: { title: 'Pedidos', render: renderPedidos },
     cuentas: { title: 'Cuentas', render: renderCuentas },
     mapa: { title: 'Mapa de despacho', render: () => window.LEMapa && window.LEMapa.montar() },
-    bodega: { title: 'Bodega', render: () => renderBodega() },
     liquidacion: { title: 'Pedidos', render: renderLiquidacion },   // vive dentro de Pedidos (interruptor arriba)
   };
   let view = 'resumen';
@@ -187,7 +186,8 @@
     // Las direcciones viejas (#repartidores, #comercios) abren Cuentas en esa pestaña
     if (v === 'repartidores' || v === 'comercios') { cuentaTipo = v; v = 'cuentas'; }
     if (v === 'enlaces') { v = 'cuentas'; verEnlaces = true; }    // Enlaces ahora vive en Cuentas (Añadir)
-    if (v === 'intercambio') v = 'mapa';                            // Intercambio ahora es "Pasar pedidos" en el mapa
+    if (v === 'intercambio') v = 'mapa';
+    if (v === 'bodega') { v = 'pedidos'; history.replaceState(null, '', '#pedidos'); setTimeout(abrirBodega, 0); }   // la bodega es la ventana "Escanear repartidor" de Pedidos                            // Intercambio ahora es "Pasar pedidos" en el mapa
     if (!VIEWS[v]) v = 'resumen';
     view = v;
     const enMenu = v === 'liquidacion' ? 'pedidos' : v;
@@ -195,7 +195,7 @@
     $$('[data-pl]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pl === v)));
     $$('.view').forEach((s) => { s.hidden = s.id !== 'view-' + v; });
     document.body.dataset.vista = v;
-    if (v !== 'bodega' && typeof cerrarCamaraBodega === 'function') cerrarCamaraBodega();
+    if (typeof cerrarBodega === 'function') cerrarBodega();
     if (document.getElementById('drawer')?.dataset.state === 'open') closeDrawer();   // el detalle de un pedido no se queda encima de otra pantalla
     $('#page-title').textContent = VIEWS[v].title;
     VIEWS[v].render();
@@ -728,10 +728,15 @@
   // ---------- Bodega: escanear al repartidor y un toque ----------
   //  Recibir lo que trae de los comercios · entregarle lo que va a repartir · recibir sus devoluciones.
   let bodegaCodigo = '', pararCamara = null;
-  function renderBodega() {
+  function abrirBodega() {
+    const ov = $('#bo-ov'); if (!ov) return;
+    ov.hidden = false;
     const cam = $('#bo-camara'); if (cam) cam.hidden = !window.LEEscaner?.disponible();
-    setTimeout(() => $('#bo-codigo')?.focus(), 50);
+    setTimeout(() => { $('#bo-codigo')?.focus(); $('#bo-codigo')?.select(); }, 50);
   }
+  function cerrarBodega() { cerrarCamaraBodega(); const ov = $('#bo-ov'); if (ov) ov.hidden = true; }
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#bo-ov') && !$('#bo-ov').hidden) cerrarBodega(); });
+  document.addEventListener('click', (e) => { if (e.target.id === 'bo-ov') cerrarBodega(); });
   function cerrarCamaraBodega() { if (pararCamara) { pararCamara(); pararCamara = null; } const e = $('#bo-escaner'); if (e) e.hidden = true; }
   async function camaraBodega() {
     const caja = $('#bo-escaner'); caja.hidden = false;
@@ -1043,6 +1048,8 @@
     'ver-novedades': (el) => abrirNovedades(el.dataset.tipo, el.dataset.id, el.dataset.nombre),
     'cerrar-novedades': () => cerrarNovedades(),
     'bodega-camara': () => camaraBodega(),
+    'bodega-abrir': () => abrirBodega(),
+    'bodega-cerrar': () => cerrarBodega(),
     'bodega-hacer': (el) => hacerBodega(el),
     'open-order': (el) => openDrawer(el.dataset.id),
     'close-drawer': () => closeDrawer(),
