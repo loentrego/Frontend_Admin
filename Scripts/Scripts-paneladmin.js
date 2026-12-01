@@ -271,7 +271,7 @@
     return new Date(iso).toLocaleString('es-CO', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
   };
   function renderSolicitudes() {
-    const lista = loadSol().filter((x) => x.estado !== 'contactada').sort((a, b) => String(b.creado).localeCompare(String(a.creado)));
+    const lista = loadSol().filter((x) => !x.estado || x.estado === 'nueva').sort((a, b) => String(b.creado).localeCompare(String(a.creado)));
     const n = $('#sol-n');
     n.hidden = !lista.length; n.textContent = lista.length;
     $('#solicitudes').innerHTML = lista.length ? lista.map((x) => `
@@ -279,7 +279,7 @@
         <span class="avatar com">${initials(x.comercio || '?')}</span>
         <span class="sol-main"><b>${esc(x.comercio)}</b><small>${esc(x.ubicacion)}${x.pedidos_diarios ? ` · ${esc(x.pedidos_diarios)} pedidos al día` : ''}</small>${x.mensaje ? `<small class="sol-msg">${esc(x.mensaje)}</small>` : ''}</span>
         <span class="sol-side"><a href="tel:+57${esc(String(x.celular).replace(/\D/g, ''))}">${phone(x.celular)}</a><small>${hace(x.creado)}</small>
-          <button type="button" class="sol-ok" data-action="sol-contactada" data-id="${esc(x.id)}">Ya la contacté</button></span>
+          <span class="sol-btns"><button type="button" class="sol-ok" data-action="sol-estado" data-estado="contactada" data-id="${esc(x.id)}" data-nombre="${esc(x.comercio)}">Ya lo contacté</button><button type="button" class="sol-no" data-action="sol-estado" data-estado="descartada" data-id="${esc(x.id)}" data-nombre="${esc(x.comercio)}">Rechazar</button></span></span>
       </li>`).join('')
       : '<li class="sol-vacio"><span class="isotipo"></span><p>No hay solicitudes nuevas.<br>Aquí llegan los comercios que llenan el formulario Únete de la web.</p></li>';
   }
@@ -510,6 +510,47 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') abrirPeriodo(false); });
   const PERIODOS_ST = { dia: ['del día', 'hoy', 1], semana: ['de la semana', 'en la semana', 6.2], mes: ['del mes', 'en el mes', 26], '6m': ['del semestre', 'en el semestre', 150], ano: ['del año', 'en el año', 300], historico: ['de todo el histórico', 'en total', 520] };
   let stPeriodo = 'dia';
+  let METR = null, metrCargando = false;   // métricas del servidor para el periodo elegido
+  async function cargarMetricas() {
+    const per = stPeriodo; metrCargando = true;
+    try {
+      const d = await LESesion.pedir('GET', `/api/admin/metricas?periodo=${per}`);
+      if (per === stPeriodo) METR = { per, t: Date.now(), rep: new Map(d.repartidores.map((x) => [x.id, x])), com: new Map(d.comercios.map((x) => [x.id, x])) };
+    } catch (e) { toast(`No se pudieron cargar las métricas: ${e.message}`, 'error'); }
+    metrCargando = false;
+    if (view === 'cuentas') renderCuentas();
+  }
+  const minutos = (x) => (x === null || x === undefined ? '—' : x >= 60 ? `${Math.floor(x / 60)}<small> h</small> ${x % 60}<small> min</small>` : `${x}<small> min</small>`);
+  const num = (x) => (x === null || x === undefined ? '—' : Number(x).toLocaleString('es-CO'));
+  // Novedades: lo que reportaron (repartidor) o lo que pasó con sus pedidos (comercio)
+  function cerrarNovedades() { const ov = $('#nov-ov'); if (ov) ov.hidden = true; }
+  async function abrirNovedades(tipo, id, nombre) {
+    let ov = $('#nov-ov');
+    if (!ov) {
+      document.body.insertAdjacentHTML('beforeend', `<div class="nov-ov" id="nov-ov" hidden data-action="cerrar-novedades">
+        <section class="nov" role="dialog" aria-modal="true" aria-labelledby="nov-tit">
+          <header class="nov-cab"><div><small id="nov-sub"></small><h3 id="nov-tit"></h3></div><button type="button" class="nov-x" data-action="cerrar-novedades" aria-label="Cerrar">×</button></header>
+          <ol class="nov-lista" id="nov-lista"></ol>
+        </section></div>`);
+      ov = $('#nov-ov');
+      ov.querySelector('.nov').addEventListener('click', (e) => { const t = e.target.closest('[data-action]'); if (!t || t === ov) e.stopPropagation(); });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarNovedades(); });
+    }
+    $('#nov-tit').textContent = nombre;
+    $('#nov-sub').textContent = `Novedades ${PERIODOS_ST[stPeriodo][0]} · ${tipo === 'repartidor' ? 'las que reportó' : 'las de sus pedidos'}`;
+    $('#nov-lista').innerHTML = '<li class="nov-vacio">Cargando…</li>';
+    ov.hidden = false;
+    try {
+      const { novedades } = await LESesion.pedir('GET', `/api/admin/metricas/novedades?tipo=${tipo}&id=${encodeURIComponent(id)}&periodo=${stPeriodo}`);
+      const quien = { repartidor: 'Repartidor', comercio: 'Comercio', admin: 'Admin' };
+      $('#nov-lista').innerHTML = novedades.length ? novedades.map((n) => `<li class="nov-item">
+          <div class="nov-top"><span class="nov-motivo">${esc(MOTIVOS[n.motivo] || n.motivo)}</span><time>${new Date(n.ocurrido).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</time></div>
+          ${n.nota ? `<p class="nov-nota">“${esc(n.nota)}”</p>` : ''}
+          <p class="nov-ped"><code>${esc(n.codigo)}</code> ${esc(n.destinatario_nombre)} · ${esc(n.direccion)}${tipo === 'repartidor' ? ` · ${esc(n.comercio)}` : ''}</p>
+          ${tipo === 'comercio' ? `<p class="nov-quien">Reportó: ${esc(n.reporta)} (${quien[n.reporta_rol] || esc(n.reporta_rol)})</p>` : ''}
+        </li>`).join('') : '<li class="nov-vacio">No hay novedades en este periodo.</li>';
+    } catch (e) { $('#nov-lista').innerHTML = `<li class="nov-vacio">${esc(e.message)}</li>`; }
+  }
   function enPeriodo(id, base, hoy) {
     if (stPeriodo === 'dia') return hoy;
     // sin la API no hay histórico: no se inventan cifras
@@ -555,6 +596,7 @@
     const max = Math.max(1, ...datos);
     return `<div class="st-barras" style="--c:${color}">${datos.map((v, i) => `<span title="${DIAS[i]}: ${v} pedidos"><i style="--h:${(v / max) * 100}%"></i><small>${DIAS[i]}</small></span>`).join('')}</div>`;
   }
+  const datoNovedades = (tipo, id, nombre, n, pie) => `<button type="button" class="st-dato st-dato-btn" data-tono="coral" data-action="ver-novedades" data-tipo="${tipo}" data-id="${esc(id)}" data-nombre="${esc(nombre)}" title="Ver las novedades"><dt>Novedades</dt><dd>${num(n)}</dd><small>${pie} →</small></button>`;
   const dato = (tono, label, valor, pie = '') => `<div class="st-dato" data-tono="${tono}"><dt>${label}</dt><dd>${valor}</dd>${pie ? `<small>${pie}</small>` : ''}</div>`;
 
 
@@ -603,6 +645,7 @@
     $$('[data-cu-bloque]').forEach((b) => { b.hidden = b.dataset.cuBloque !== cuentaTipo; });
     const n = { repartidores: RIDERS.length, comercios: COMERCIOS.length };
     $$('[data-cu-n]').forEach((el) => { const k = n[el.dataset.cuN]; el.textContent = `${k} ${k === 1 ? 'cuenta' : 'cuentas'}`; });
+    if (API && !metrCargando && (!METR || METR.per !== stPeriodo || Date.now() - METR.t > 25000)) cargarMetricas();
     if (cuentaTipo === 'repartidores') renderRepartidores(); else renderComercios();
     renderEnlaces();
   }
@@ -620,15 +663,13 @@
         <header class="st-cab"><span class="avatar lg rep" style="--c:${color}">${initials(r.nombre)}</span>
           <span class="st-quien"><b>${esc(r.nombre)}</b><small>${phone(r.celular)}</small></span></header>
         ${pestanas(r.id, verDatos)}
-        ${verDatos ? fichaRepartidor(r) : `${cabPeriodo(s, true)}
-        <dl class="st-datos">
-          ${dato('menta', 'Efectividad', s.efectividad === null ? '—' : s.efectividad + '%', 'de los cerrados')}
-          ${dato('cielo', 'Tiempo prom.', s.tiempo === null ? '—' : s.tiempo + '<small> min</small>', 'por entrega')}
-          ${dato('coral', 'Novedades', s.novedades.toLocaleString('es-CO'), PERIODOS_ST[stPeriodo][1])}
-          ${dato('lima', 'Cobrado', money(s.cobrado), 'contraentrega')}
-          ${dato('ambar', 'Por cobrar', money(s.porCobrar), 'en ruta ahora')}
-          ${dato('lavanda', 'Entregados', (s.entregados || 0).toLocaleString('es-CO'), PERIODOS_ST[stPeriodo][1])}
-        </dl>`}
+        ${verDatos ? fichaRepartidor(r) : (() => { const m = (METR && METR.rep.get(r.id)) || {}; return `
+        <dl class="st-datos st-datos-2">
+          ${dato('lavanda', 'Entregados', num(m.entregados), PERIODOS_ST[stPeriodo][1])}
+          ${datoNovedades('repartidor', r.id, r.nombre, m.novedades, 'ver reportes')}
+          ${dato('cielo', 'Tiempo de entrega', minutos(m.min_entrega), 'promedio por pedido')}
+          ${dato('ambar', 'Tiempo de recogida', minutos(m.min_recogida), 'promedio por pedido')}
+        </dl>`; })()}
       </article>`;
     }).join('');
   }
@@ -639,7 +680,8 @@
     const filas = COMERCIOS.map((c) => ({ c, lista: all.filter((o) => comercioDe(o) === c.nombre) }));
     filas.forEach((f) => { f.s = enPeriodo(f.c.id, 6 + (f.c.id.length % 5), resumen(f.lista)); });
     kpisPeriodo(filas.map((f) => f.s), '#com-kpis', 'Comercios');
-    $('#comercios').innerHTML = filas.sort((a, b) => b.s.total - a.s.total).map(({ c, lista, s }, i) => {
+    const pedidosDe = (c) => (METR && METR.com.get(c.id) ? METR.com.get(c.id).pedidos : 0);
+    $('#comercios').innerHTML = filas.sort((a, b) => pedidosDe(b.c) - pedidosDe(a.c)).map(({ c, lista, s }, i) => {
       const color = COLORES_REP[(i + 3) % COLORES_REP.length];
       const reps = [...new Set(lista.map(riderOf))].map((id) => rider(id).nombre.split(' ')[0]);
       const ticket = s.ticket ? s.ticket : lista.filter((o) => o.cobro).length ? Math.round(lista.filter((o) => o.cobro).reduce((x, o) => x + o.cobro, 0) / lista.filter((o) => o.cobro).length) : null;
@@ -648,15 +690,12 @@
         <header class="st-cab"><span class="avatar lg rep" style="--c:${color}">${initials(c.nombre)}</span>
           <span class="st-quien"><b>${esc(c.nombre)}</b><small>${esc(TIPOS_COMERCIO[c.categoria] || c.categoria || '')}</small></span></header>
         ${pestanas(c.id, verDatos)}
-        ${verDatos ? fichaComercio(c) : `<div class="st-hoy">${cabPeriodo(s, false)}<span class="st-chip">Cliente desde ${esc(c.desde)}</span></div>
+        ${verDatos ? fichaComercio(c) : (() => { const m = (METR && METR.com.get(c.id)) || {}; return `
         <dl class="st-datos">
-          ${dato('menta', 'Efectividad', s.efectividad === null ? '—' : s.efectividad + '%', 'de los cerrados')}
-          ${dato('cielo', 'Tiempo prom.', s.tiempo === null ? '—' : s.tiempo + '<small> min</small>', 'por entrega')}
-          ${dato('coral', 'Novedades', s.novedades.toLocaleString('es-CO'), PERIODOS_ST[stPeriodo][1])}
-          ${dato('lima', 'Recaudado', money(s.cobrado), 'contraentrega')}
-          ${dato('ambar', 'Ticket prom.', ticket === null ? '—' : money(ticket), 'por pedido')}
-          ${dato('lavanda', 'Repartidores', reps.length || '—', reps.join(', ') || 'sin asignar')}
-        </dl>`}
+          ${dato('lima', 'Cobro prom.', m.cobro_prom ? money(m.cobro_prom) : '—', 'por pedido')}
+          ${dato('cielo', 'Pedidos al día', m.pedidos_dia === undefined ? '—' : Number(m.pedidos_dia).toLocaleString('es-CO', { maximumFractionDigits: 1 }), `${num(m.pedidos)} en total`)}
+          ${datoNovedades('comercio', c.id, c.nombre, m.novedades, 'ver')}
+        </dl>`; })()}
       </article>`;
     }).join('');
   }
@@ -919,14 +958,18 @@
     },
     'ver-enlaces': () => { verEnlaces = !verEnlaces; marcarEnlaces(API ? ENLACES.length : loadLinks().length); },
     ficha: (el) => { if (el.dataset.ver === 'datos') fichasAbiertas.add(el.dataset.id); else fichasAbiertas.delete(el.dataset.id); renderCuentas(); },
-    'sol-contactada': (el) => {
+    'sol-estado': (el) => {
+      const est = el.dataset.estado, txt = est === 'contactada' ? 'marcada como contactada' : 'rechazada';
+      if (est === 'descartada' && !confirm(`¿Rechazar la solicitud de ${el.dataset.nombre}? Sale de la lista.`)) return;
       if (API) {
-        LESesion.pedir('PATCH', `/api/admin/solicitudes/${el.dataset.id}`, { estado: 'contactada' })
-          .then(() => { SOLS = SOLS.filter((x) => x.id !== el.dataset.id); renderSolicitudes(); toast('Solicitud marcada como contactada'); })
+        LESesion.pedir('PATCH', `/api/admin/solicitudes/${el.dataset.id}`, { estado: est })
+          .then(() => { SOLS = SOLS.filter((x) => x.id !== el.dataset.id); renderSolicitudes(); toast(`Solicitud ${txt}`); })
           .catch((e) => toast(e.message, 'error'));
         return;
       }
-      saveSol(loadSol().map((x) => (x.id === el.dataset.id ? { ...x, estado: 'contactada' } : x))); renderSolicitudes(); toast('Solicitud marcada como contactada'); },
+      saveSol(loadSol().map((x) => (x.id === el.dataset.id ? { ...x, estado: est } : x))); renderSolicitudes(); toast(`Solicitud ${txt}`); },
+    'ver-novedades': (el) => abrirNovedades(el.dataset.tipo, el.dataset.id, el.dataset.nombre),
+    'cerrar-novedades': () => cerrarNovedades(),
     'open-order': (el) => openDrawer(el.dataset.id),
     'close-drawer': () => closeDrawer(),
     'set-estado': (el) => {

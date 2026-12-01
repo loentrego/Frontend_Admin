@@ -1705,3 +1705,51 @@ body[data-vista="mapa"] .topbar .account { position: absolute; right: 0; top: 50
   .cu-der .cu-inv-btn { flex: 1; text-align: center; }
   .cu-enlaces { left: auto; right: 0; width: min(300px, calc(100vw - 32px)); }
 }
+.topbar .account, body[data-vista="mapa"] .topbar .account { position: relative; z-index: 40; }
+
+/* ===== Cuentas: métricas nuevas ===== */
+.st-datos-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.st-dato-btn { display: block; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; transition: border-color .15s, transform .15s; }
+.st-dato-btn:hover { border-color: var(--coral); transform: translateY(-1px); }
+.st-dato-btn small { color: var(--coral); font-weight: 600; }
+/* ventana de novedades */
+.nov-ov { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 16px; background: rgba(12, 8, 40, .55); }
+.nov-ov[hidden] { display: none; }
+.nov { width: min(560px, 100%); max-height: min(80vh, 720px); display: flex; flex-direction: column; border-radius: 18px; background: var(--bg-panel); border: 1px solid var(--border-strong, var(--border)); box-shadow: 0 30px 60px -20px rgba(0, 0, 0, .5); }
+.nov-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 16px 18px 10px; border-bottom: 1px solid var(--border); }
+.nov-cab small { font-size: .75rem; color: var(--muted); }
+.nov-cab h3 { margin: 2px 0 0; font-family: var(--font-display); font-size: 1.125rem; }
+.nov-x { width: 34px; height: 34px; border-radius: 10px; font-size: 1.25rem; color: var(--muted); }
+.nov-x:hover { background: rgba(127, 120, 180, .14); color: var(--text); }
+.nov-lista { list-style: none; margin: 0; padding: 10px 12px 14px; overflow-y: auto; display: grid; gap: 8px; }
+.nov-item { padding: 10px 12px; border-radius: 12px; background: var(--bg-panel-alt); border: 1px solid var(--border); border-left: 3px solid var(--coral); }
+.nov-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.nov-motivo { font-weight: 700; font-size: .875rem; }
+.nov-top time { font-size: .75rem; color: var(--muted); white-space: nowrap; }
+.nov-nota { margin: 6px 0 0; font-size: .875rem; font-style: italic; }
+.nov-ped, .nov-quien { margin: 6px 0 0; font-size: .75rem; color: var(--muted); }
+.nov-ped code { font-size: .75rem; color: var(--text); margin-right: 4px; }
+.nov-vacio { padding: 18px; text-align: center; color: var(--muted); font-size: .875rem; }
+/* Únete: dos botones */
+.sol-btns { display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.sol-no { padding: 5px 10px; border-radius: 8px; font-size: .75rem; font-weight: 700; color: var(--coral); border: 1px solid rgba(255, 107, 131, .45); }
+.sol-no:hover { background: rgba(255, 107, 131, .12); }
+/* Pasar pedidos: forma, fecha y un pedido */
+.pas-forma { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; margin: 4px 0 10px; border-radius: 11px; background: rgba(127, 120, 180, .1); }
+.pas-forma button { padding: 7px 8px; border-radius: 8px; font-size: .8125rem; font-weight: 700; color: var(--muted); }
+.pas-forma button[aria-pressed="true"] { background: var(--bg-raised, #fff); color: var(--text); box-shadow: 0 1px 3px rgba(18, 9, 46, .14); }
+.pas-fecha { display: flex; align-items: flex-end; gap: 8px; margin: 8px 0; }
+.pas-fecha label { flex: 1; display: grid; gap: 4px; font-size: .75rem; font-weight: 600; color: var(--muted); }
+.pas-fecha .btn-ghost { white-space: nowrap; font-size: .75rem; padding: 8px 10px; }
+.pas-fecha .btn-ghost[aria-pressed="true"] { border-color: var(--lima); color: var(--text); }
+.pas-guia { display: flex; align-items: flex-end; gap: 8px; margin-bottom: 10px; }
+.pas-guia label { flex: 1; display: grid; gap: 4px; font-size: .75rem; font-weight: 600; color: var(--muted); }
+.pas-guia .input { text-transform: uppercase; }
+.pas-uno { display: grid; gap: 3px; padding: 10px 12px; border-radius: 12px; background: var(--bg-panel-alt); border: 1px solid var(--border); margin-bottom: 10px; }
+.pas-uno-top { display: flex; justify-content: space-between; align-items: center; }
+.pas-uno small { color: var(--muted); font-size: .8125rem; }
+.pas-uno-quien { margin: 6px 0 0; font-size: .8125rem; }
+.pas-uno-a { display: grid; gap: 4px; font-size: .75rem; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+.pas-guia label { flex: 1 1 auto; min-width: 0; }
+.pas-guia .input { width: 100%; min-width: 0; }
+.pas-guia .btn-ghost { flex: 0 0 auto; width: auto; padding: 10px 14px; }

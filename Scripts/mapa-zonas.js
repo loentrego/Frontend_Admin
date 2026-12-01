@@ -650,7 +650,9 @@ COMMIT;
   }
   const colRep = () => (modoOp === 'recogida' ? 'repartidor_recoge_id' : 'repartidor_entrega_id');
   // ---------- Pasar pedidos de un repartidor a otro (antes "Intercambio") ----------
-  let pasar = { activo: false, de: '', a: '', sel: new Set(), todos: [], cargando: false };
+  // jornada (fecha) de un momento: de 2:00 a. m. a 2:00 a. m., hora de Bogotá
+  const jornadaDe = (t) => new Date(new Date(t).getTime() - 7200000).toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
+  let pasar = { activo: false, de: '', a: '', sel: new Set(), todos: [], cargando: false, forma: 'rep', fecha: jornadaDe(Date.now()), guia: '', uno: null, unoA: '', buscando: false };
   async function cargarPasar() {
     pasar.cargando = true; pintarDetalle();
     try { pasar.todos = (await LESesion.pedir('GET', '/api/admin/pedidos')).pedidos; }
@@ -659,7 +661,8 @@ COMMIT;
   }
   // Los pedidos abiertos que ese repartidor tiene para recoger o para entregar
   const pedidosDe = (id) => pasar.todos.filter((p) => p[colRep()] === id
-    && (modoOp === 'recogida' ? p.estado === 'por_recoger' : ['por_recoger', 'en_camino'].includes(p.estado)));
+    && (modoOp === 'recogida' ? p.estado === 'por_recoger' : ['por_recoger', 'en_camino'].includes(p.estado))
+    && (!pasar.fecha || jornadaDe(p.creado) === pasar.fecha));
   let encima = null;
   let suelto = false;      // editar un área sin arrastrar los bordes de las vecinas
   let redibujar = null;    // índice del área a la que se le está dibujando un borde nuevo
@@ -1130,26 +1133,64 @@ COMMIT;
       ${cuerpo}`;
   }
   function pintarPasar(box) {
-    const reps = riders(), lista = pasar.de ? pedidosDe(pasar.de) : [];
-    pasar.sel = new Set([...pasar.sel].filter((id) => lista.some((p) => p.id === id)));
-    const n = pasar.sel.size, accion = modoOp === 'recogida' ? 'recoger' : 'entregar';
+    const reps = riders(), accion = modoOp === 'recogida' ? 'recoger' : 'entregar';
     const opciones = (sel, quitar) => `<option value="">Elegir…</option>` + reps.filter((r) => r.id !== quitar)
       .map((r) => `<option value="${esc(r.id)}"${sel === r.id ? ' selected' : ''}>${esc(r.nombre)}</option>`).join('');
-    box.innerHTML = `
+    const cab = `
       <header class="mz-det-cab"><div><small>${modoOp === 'recogida' ? 'Recogidas' : 'Entregas'} · cambia arriba con Recogida / Entrega</small><h3>Pasar pedidos</h3></div></header>
+      <div class="pas-forma" role="group" aria-label="Cómo pasar">
+        <button type="button" data-pas-forma="rep" aria-pressed="${pasar.forma === 'rep'}">De un repartidor</button>
+        <button type="button" data-pas-forma="uno" aria-pressed="${pasar.forma === 'uno'}">Un pedido</button>
+      </div>`;
+    if (pasar.forma === 'uno') {
+      const p = pasar.uno, col = colRep(), actual = p && p[col];
+      const abierto = p && (modoOp === 'recogida' ? p.estado === 'por_recoger' : ['por_recoger', 'en_camino'].includes(p.estado));
+      const estTxt = { por_recoger: 'Por recoger', en_camino: 'En camino', entregado: 'Entregado', no_entregado: 'No entregado', cancelado: 'Cancelado' };
+      box.innerHTML = cab + `
+        <form class="pas-guia" data-pas-form-guia>
+          <label>Guía del pedido<input class="input" data-pas-guia value="${esc(pasar.guia)}" placeholder="LOE-0001001" autocomplete="off" spellcheck="false"></label>
+          <button type="submit" class="btn-ghost" ${pasar.buscando ? 'disabled' : ''}>${pasar.buscando ? 'Buscando…' : 'Buscar'}</button>
+        </form>
+        ${!p ? '<p class="dsp-ayuda">Escribe la guía del pedido y búscalo. Luego eliges el repartidor que lo va a tomar.</p>' : `
+        <article class="pas-uno">
+          <div class="pas-uno-top"><code>${esc(p.codigo)}</code><span class="pas-estado">${estTxt[p.estado] || esc(p.estado)}</span></div>
+          <b>${esc(modoOp === 'recogida' ? p.comercio : p.destinatario_nombre)}</b>
+          <small>${esc(modoOp === 'recogida' ? p.comercio_direccion : p.direccion)}</small>
+          <p class="pas-uno-quien">Quién lo ${modoOp === 'recogida' ? 'recoge' : 'entrega'} ahora: <b>${actual ? esc(riderNombre(actual)) : 'nadie'}</b></p>
+        </article>
+        ${!abierto ? `<p class="mz-vacio">Este pedido ya no se puede pasar para ${accion} (${(estTxt[p.estado] || p.estado).toLowerCase()}).</p>` : `
+        <label class="pas-uno-a">Pasarlo a<select class="select" data-pas-uno-a>${opciones(pasar.unoA, actual)}</select></label>
+        <div class="mz-acciones"><button type="button" class="mz-btn-lima" data-pas-uno-pasar ${pasar.unoA ? '' : 'disabled'}>${pasar.unoA ? `Pasar ${esc(p.codigo)} a ${esc(riderNombre(pasar.unoA).split(' ')[0])}` : 'Elige el repartidor'}</button></div>`}`}`;
+      return;
+    }
+    const lista = pasar.de ? pedidosDe(pasar.de) : [];
+    pasar.sel = new Set([...pasar.sel].filter((id) => lista.some((p) => p.id === id)));
+    const n = pasar.sel.size;
+    box.innerHTML = cab + `
       <div class="pas-de-a">
         <label>De<select class="select" data-pas-de>${opciones(pasar.de, '')}</select></label>
         <span class="pas-flecha" aria-hidden="true">→</span>
         <label>A<select class="select" data-pas-a>${opciones(pasar.a, pasar.de)}</select></label>
       </div>
+      <div class="pas-fecha">
+        <label>Pedidos del<input type="date" class="input" data-pas-fecha value="${esc(pasar.fecha)}"></label>
+        <button type="button" class="btn-ghost" data-pas-fecha-todas aria-pressed="${!pasar.fecha}">Todas las fechas</button>
+      </div>
       ${pasar.cargando ? '<p class="mz-vacio">Cargando pedidos…</p>'
-        : !pasar.de ? `<p class="dsp-ayuda">Elige quién tiene los pedidos y a quién se los pasas. Puedes pasarlos todos o marcar solo algunos. El nuevo repartidor los ve de inmediato en su app.</p>`
-        : !lista.length ? `<p class="mz-vacio">${esc(riderNombre(pasar.de))} no tiene pedidos abiertos para ${accion}.</p>`
+        : !pasar.de ? `<p class="dsp-ayuda">Elige quién tiene los pedidos y a quién se los pasas. Se abren todos los que tiene asignados en esa fecha y marcas cuáles pasar. El nuevo repartidor los ve de inmediato en su app.</p>`
+        : !lista.length ? `<p class="mz-vacio">${esc(riderNombre(pasar.de))} no tiene pedidos abiertos para ${accion}${pasar.fecha ? ' en esa fecha' : ''}.</p>`
         : `<label class="pas-todos"><input type="checkbox" data-pas-todos ${n === lista.length ? 'checked' : ''}> Todos (${lista.length})</label>
           <ul class="pas-lista">${lista.map((p) => `<li><label><input type="checkbox" data-pas-sel="${esc(p.id)}" ${pasar.sel.has(p.id) ? 'checked' : ''}>
             <span><b>${esc(modoOp === 'recogida' ? p.comercio : p.destinatario_nombre)}</b><small>${esc(modoOp === 'recogida' ? p.comercio_direccion : p.direccion)} · ${esc(p.codigo)}</small></span>
             <span class="pas-estado">${p.estado === 'en_camino' ? 'En camino' : 'Por recoger'}</span></label></li>`).join('')}</ul>
           <div class="mz-acciones"><button type="button" class="mz-btn-lima" data-pas-accion="pasar" ${n && pasar.a ? '' : 'disabled'}>${n ? `Pasar ${n} pedido${n === 1 ? '' : 's'}` : 'Marca los pedidos'}${pasar.a && n ? ` a ${esc(riderNombre(pasar.a).split(' ')[0])}` : ''}</button></div>`}`;
+  }
+  async function buscarGuia() {
+    if (!pasar.guia.trim()) return;
+    pasar.buscando = true; pasar.uno = null; pasar.unoA = ''; pintarDetalle();
+    try { pasar.uno = await LESesion.pedir('GET', `/api/admin/pedidos/buscar?codigo=${encodeURIComponent(pasar.guia.trim())}`); }
+    catch (e) { aviso(e.message, 'error'); }
+    pasar.buscando = false; pintarDetalle();
   }
   async function guardarDespacho(asignaciones, msg) {
     try {
@@ -1630,6 +1671,9 @@ COMMIT;
     vista.addEventListener('change', (e) => {
       if (e.target.matches('[data-pas-de]')) { pasar.de = e.target.value; if (pasar.a === pasar.de) pasar.a = ''; pasar.sel = new Set(pedidosDe(pasar.de).map((p) => p.id)); pintarDetalle(); return; }
       if (e.target.matches('[data-pas-a]')) { pasar.a = e.target.value; pintarDetalle(); return; }
+      if (e.target.matches('[data-pas-fecha]')) { pasar.fecha = e.target.value; pasar.sel = new Set(pedidosDe(pasar.de).map((p) => p.id)); pintarDetalle(); return; }
+      if (e.target.matches('[data-pas-uno-a]')) { pasar.unoA = e.target.value; pintarDetalle(); return; }
+      if (e.target.matches('[data-pas-guia]')) { pasar.guia = e.target.value; return; }
       if (e.target.matches('[data-pas-todos]')) { pasar.sel = e.target.checked ? new Set(pedidosDe(pasar.de).map((p) => p.id)) : new Set(); pintarDetalle(); return; }
       if (e.target.matches('[data-pas-sel]')) { const id = e.target.dataset.pasSel; e.target.checked ? pasar.sel.add(id) : pasar.sel.delete(id); pintarDetalle(); return; }
       const sel = e.target.closest('[data-dsp-pedido]');
@@ -1661,6 +1705,15 @@ COMMIT;
         $$('[data-pasar-abrir].mz-pasar-btn').forEach((b) => b.setAttribute('aria-pressed', String(pasar.activo)));
         if (pasar.activo) { elegida = null; cargarPasar(); } else pintarDetalle();
         pintarLista(); return;
+      }
+      const pf = e.target.closest('[data-pas-forma]');
+      if (pf) { pasar.forma = pf.dataset.pasForma; pintarDetalle(); return; }
+      if (e.target.closest('[data-pas-fecha-todas]')) { pasar.fecha = ''; pasar.sel = new Set(pedidosDe(pasar.de).map((p) => p.id)); pintarDetalle(); return; }
+      if (e.target.closest('[data-pas-uno-pasar]')) {
+        const p = pasar.uno, a = pasar.unoA;
+        guardarDespacho([{ pedido_id: p.id, repartidor_id: a }], `${p.codigo} a ${riderNombre(a).split(' ')[0]}`)
+          .then(() => { pasar.unoA = ''; buscarGuia(); cargarPasar(); });
+        return;
       }
       if (e.target.closest('[data-pas-accion="pasar"]')) {
         const a = pasar.a, ids = [...pasar.sel];
@@ -1770,6 +1823,7 @@ COMMIT;
     });
     document.addEventListener('click', (e) => { if (!e.target.closest('.mz-menu-wrap')) cerrarMenu(); });
     vista.addEventListener('submit', (e) => {
+      if (e.target.closest('[data-pas-form-guia]')) { e.preventDefault(); const i = e.target.querySelector('[data-pas-guia]'); pasar.guia = i ? i.value : pasar.guia; buscarGuia(); return; }
       const f = e.target.closest('[data-mz-form]');
       if (!f) return;
       e.preventDefault();
