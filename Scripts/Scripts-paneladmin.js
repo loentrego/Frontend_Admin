@@ -164,7 +164,7 @@
   const VIEWS = {
     resumen: { title: 'Resumen del día', render: renderResumen },
     pedidos: { title: 'Pedidos', render: renderPedidos },
-    cuentas: { title: 'Repartidores y comercios', render: renderCuentas },
+    cuentas: { title: 'Cuentas', render: renderCuentas },
     mapa: { title: 'Mapa de despacho', render: () => window.LEMapa && window.LEMapa.montar() },
     liquidacion: { title: 'Liquidación', render: renderLiquidacion },
   };
@@ -173,7 +173,7 @@
   function go(v, { push = true } = {}) {
     // Las direcciones viejas (#repartidores, #comercios) abren Cuentas en esa pestaña
     if (v === 'repartidores' || v === 'comercios') { cuentaTipo = v; v = 'cuentas'; }
-    if (v === 'enlaces') { v = 'cuentas'; verEnlaces = true; }    // Enlaces ahora vive en Cuentas (Invitar)
+    if (v === 'enlaces') { v = 'cuentas'; verEnlaces = true; }    // Enlaces ahora vive en Cuentas (Añadir)
     if (v === 'intercambio') v = 'mapa';                            // Intercambio ahora es "Pasar pedidos" en el mapa
     if (!VIEWS[v]) v = 'resumen';
     view = v;
@@ -243,7 +243,7 @@
     }).join('');
     $('#riders-today').innerHTML = filasRep
       ? filasRep + filasRep.replace(/<li class="rt-row">/g, '<li class="rt-row" aria-hidden="true">')
-      : '<li class="rt-vacio">Aún no hay repartidores. Invítalos desde Cuentas → Invitar.</li>';
+      : '<li class="rt-vacio">Aún no hay repartidores. Añádelos desde Cuentas → Añadir.</li>';
 
     $$('.corredor').forEach((c) => { const n = c.firstElementChild.children.length / 2; c.style.setProperty('--dur', `${Math.max(14, n * 3.2)}s`); });
     renderSolicitudes();

@@ -1558,3 +1558,17 @@ body[data-vista="mapa"] .topbar .account { position: absolute; right: 0; top: 50
 @media (max-width: 760px) {
   body[data-vista="mapa"] .topbar .account { position: static; transform: none; }
 }
+
+/* ===== Buscador centrado arriba en todas las vistas: título | buscador | cuenta ===== */
+.topbar, body[data-vista="mapa"] .topbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 520px) minmax(0, 1fr); align-items: center; gap: 1rem; }
+.topbar .topbar-title { grid-column: 1; margin: 0; }
+.topbar .search, body[data-vista="mapa"] .topbar .search { grid-column: 2; width: 100%; max-width: none; min-width: 0; margin: 0; flex: none; }
+.topbar .account, body[data-vista="mapa"] .topbar .account { grid-column: 3; justify-self: end; position: relative; right: auto; top: auto; transform: none; }
+@media (max-width: 760px) {
+  .topbar, body[data-vista="mapa"] .topbar { grid-template-columns: minmax(0, 1fr) auto; }
+  .topbar .topbar-title { grid-column: 1; grid-row: 1; }
+  .topbar .account, body[data-vista="mapa"] .topbar .account { grid-column: 2; grid-row: 1; }
+  .topbar .search, body[data-vista="mapa"] .topbar .search { grid-column: 1 / -1; grid-row: 2; }
+}
+.topbar .mz-volver { grid-column: 3; justify-self: end; }
+.topbar h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
