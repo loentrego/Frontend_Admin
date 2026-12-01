@@ -1601,3 +1601,6 @@ body[data-vista="mapa"] .topbar .account { position: absolute; right: 0; top: 50
 .mz-pegado b { display: block; font-size: .875rem; }
 .mz-pegado small { display: block; font-size: .75rem; color: var(--muted); line-height: 1.35; }
 .mz-acciones { flex-wrap: wrap; }
+.mz-herr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.mz-herr button[disabled] { opacity: .45; cursor: default; }
+.mz-tip-puntos { margin: 8px 0 2px; font-size: .75rem; line-height: 1.4; color: var(--muted); }

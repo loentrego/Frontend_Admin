@@ -1178,13 +1178,17 @@ COMMIT;
     if (modo === 'editar') {
       box.innerHTML = `<header class="mz-det-cab"><div><small>Editando área · <code>${esc(a.id)}</code></small><h3>${esc(a.nombre)}</h3></div>
           <button type="button" class="mz-cerrar" data-mz-accion="cerrar" aria-label="Cerrar">×</button></header>
-        <p class="mz-vacio">Arrastra los puntos blancos para mover el límite, o los pequeños para agregar uno. Doble clic en un punto lo quita. Las áreas vecinas se adaptan solas.</p>
         <form class="mz-form" data-mz-form="area">
           <label class="ancho"><span>Nombre</span><input name="nombre" value="${esc(a.nombre)}" required maxlength="40"></label>
           <label class="ancho"><span>Tarifa del envío (pesos)</span><input name="tarifa" type="number" min="0" step="500" value="${Number(a.tarifa) || 0}"></label>
           <label class="ancho mz-check"><input type="checkbox" name="activa" ${a.activa === false ? '' : 'checked'}><span>Activa: hay cobertura y se reciben pedidos</span></label>
         </form>
         <label class="mz-check mz-pegado"><input type="checkbox" data-mz-pegado ${suelto ? '' : 'checked'}><span><b>Pegada a las vecinas</b><small>${suelto ? 'Apagado: los puntos se mueven solos y el borde se separa de las otras áreas.' : 'Al mover un punto compartido, la vecina se mueve también. Apágalo para despegarla.'}</small></span></label>
+        <div class="mz-herr" role="group" aria-label="Puntos del borde">
+          <button type="button" class="btn-ghost" data-mz-accion="simplificar-area" title="Quita los puntos que sobran sin cambiar la forma">Simplificar borde</button>
+          <button type="button" class="btn-ghost" data-mz-accion="deshacer" ${historial.length ? '' : 'disabled'} title="Ctrl+Z">Deshacer</button>
+        </div>
+        <p class="mz-tip-puntos">Arrastra un punto para moverlo · arrastra un punto pequeño para agregar uno · <b>clic derecho</b> o doble clic sobre un punto lo quita. Al soltar, los puntos casi encimados o en línea recta se quitan solos.</p>
         <div class="mz-acciones"><button type="button" class="btn-ghost" data-mz-accion="redibujar-area">Redibujar el borde</button><button type="button" class="btn-ghost danger" data-mz-accion="borrar-area">Eliminar área</button></div>`;
       return;
     }
@@ -1367,6 +1371,7 @@ COMMIT;
           if (!e.altKey && !suelto) partirBorde(a, b, medio);
           ring.splice(h.vi + 1, 0, medio); h.vi += 1;
         }
+        if (tipo === 'areas') recordar();
         const v = ring[h.vi];
         arrastre = { zi: elegida, pi: h.pi, vi: h.vi, v, gemelos: e.altKey || suelto ? [] : gemelos(v) };
         arrancar();
@@ -1407,6 +1412,7 @@ COMMIT;
       if (arrastre) {
         arrastre = null;
         const z = editables()[elegida];
+        if (z && tipo === 'areas') limpiarElegida(true);
         if (z) { if (!suelto) pegarVecinas(z); const q = recortarVecinas(z); elegida = editables().indexOf(z); if (q.length) aviso(`Se eliminaron zonas que quedaron cubiertas: ${q.map((x) => esc(x.nombre)).join(', ')}.`); }
         guardar(); pintarDetalle(); return;
       }
@@ -1420,6 +1426,11 @@ COMMIT;
       if (modo === 'dibujar') { e.preventDefault(); if (dibujo.length > 3) dibujo.pop(); cerrarDibujo(); return; }
       const h = handleEn(x, y);
       if (h && h.tipo === 'v') borrarVertice(h.pi, h.vi);
+    });
+    canvas.addEventListener('contextmenu', (e) => {
+      const [x, y] = posEvento(e);
+      const h = handleEn(x, y);
+      if (h && h.tipo === 'v') { e.preventDefault(); borrarVertice(h.pi, h.vi); }
     });
     canvas.addEventListener('wheel', (e) => { e.preventDefault(); const [x, y] = posEvento(e); acercar(e.deltaY < 0 ? 1.2 : 1 / 1.2, x, y); }, { passive: false });
   }
@@ -1482,7 +1493,81 @@ COMMIT;
     const cx = (Math.max(...xs) + Math.min(...xs)) / 2, cy = (Math.max(...ys) + Math.min(...ys)) / 2;
     animarA(nz, W / 2 - cx * nz, H / 2 - cy * nz);
   }
+  // ----- Puntos inteligentes -----
+  // Distancia (px) de p al segmento a-b
+  const distSeg = (p, a, b) => { const q = proyectar(p[0], p[1], a, b); return q.t <= 0 ? Math.hypot(p[0] - a[0], p[1] - a[1]) : q.t >= 1 ? Math.hypot(p[0] - b[0], p[1] - b[1]) : q.d; };
+  // Limpia un anillo: junta puntos casi encima (< junta px), quita los que están casi en línea recta (< recta px)
+  // y los picos muy finos (ida y vuelta). Nunca deja menos de 3 puntos.
+  function limpiarAnillo(ring, junta = 7, recta = 2.5) {
+    let r = ring.slice();
+    let cambio = true;
+    while (cambio && r.length > 3) {
+      cambio = false;
+      for (let i = 0; i < r.length && r.length > 3; i++) {
+        const a = aPx(...r[(i - 1 + r.length) % r.length]), v = aPx(...r[i]), b = aPx(...r[(i + 1) % r.length]);
+        const cerca = Math.hypot(v[0] - b[0], v[1] - b[1]) < junta;
+        const enLinea = distSeg(v, a, b) < recta;
+        // pico: el punto sale y vuelve casi por el mismo camino (ángulo muy cerrado)
+        const ux = a[0] - v[0], uy = a[1] - v[1], wx = b[0] - v[0], wy = b[1] - v[1];
+        const lu = Math.hypot(ux, uy) || 1, lw = Math.hypot(wx, wy) || 1;
+        const pico = (ux * wx + uy * wy) / (lu * lw) > 0.985;
+        if (cerca || enLinea || pico) { r.splice(i, 1); cambio = true; i--; }
+      }
+    }
+    return r;
+  }
+  // Douglas-Peucker en pantalla: deja solo los puntos que dan la forma (tolerancia en px)
+  function simplificarAnillo(ring, tol) {
+    if (ring.length <= 4) return ring.slice();
+    const px = ring.map((v) => aPx(...v));
+    // se parte el anillo en el punto más lejano del primero para tratarlo como dos líneas
+    let lejos = 0, dmax = -1;
+    px.forEach((q, i) => { const d = Math.hypot(q[0] - px[0][0], q[1] - px[0][1]); if (d > dmax) { dmax = d; lejos = i; } });
+    const marca = new Array(ring.length).fill(false); marca[0] = marca[lejos] = true;
+    const dp = (i, j) => {   // i < j, índices en el anillo (j puede ser ring.length = vuelve al 0)
+      let k = -1, d = tol;
+      for (let m = i + 1; m < j; m++) { const dd = distSeg(px[m], px[i], px[j % ring.length]); if (dd > d) { d = dd; k = m; } }
+      if (k >= 0) { marca[k] = true; dp(i, k); dp(k, j); }
+    };
+    dp(0, lejos); dp(lejos, ring.length);
+    const out = ring.filter((_, i) => marca[i]);
+    return out.length >= 3 ? out : ring.slice();
+  }
+  // Deshacer: copias de las áreas antes de cada cambio (hasta 40)
+  const historial = [];
+  function recordar() {
+    historial.push({ areas: JSON.stringify(areas), id: elegida !== null && areas[elegida] ? areas[elegida].id : null });
+    if (historial.length > 40) historial.shift();
+  }
+  function deshacer() {
+    const h = historial.pop();
+    if (!h) { aviso('No hay nada para deshacer.'); return; }
+    areas = JSON.parse(h.areas);
+    const k = h.id === null ? -1 : areas.findIndex((a) => a.id === h.id);
+    elegida = k >= 0 ? k : null;
+    guardar(); pintarDetalle(); arrancar();
+    aviso('Se deshizo el último cambio.');
+  }
+  function limpiarElegida(conAviso) {
+    const z = editables()[elegida]; if (!z) return;
+    const antes = z.partes.reduce((n, r) => n + r.length, 0);
+    z.partes = z.partes.map((r) => limpiarAnillo(r));
+    const quitados = antes - z.partes.reduce((n, r) => n + r.length, 0);
+    if (conAviso && quitados) aviso(`Se quitaron ${quitados} punto${quitados === 1 ? '' : 's'} que sobraban.`);
+  }
+  function simplificarElegida() {
+    const z = editables()[elegida]; if (!z) return;
+    recordar();
+    const antes = z.partes.reduce((n, r) => n + r.length, 0);
+    z.partes = z.partes.map((r) => limpiarAnillo(simplificarAnillo(r, 5)));
+    const quitados = antes - z.partes.reduce((n, r) => n + r.length, 0);
+    if (!quitados) { historial.pop(); aviso('El borde ya está limpio: no hay puntos de más.'); return; }
+    recortarVecinas(z); elegida = editables().indexOf(z);
+    guardar(); pintarDetalle(); arrancar();
+    aviso(`Borde simplificado: ${quitados} punto${quitados === 1 ? '' : 's'} menos. Si no te gusta, pulsa <b>Deshacer</b> o <kbd>Ctrl</kbd>+<kbd>Z</kbd>.`);
+  }
   function borrarVertice(pi, vi) {
+    if (tipo === 'areas') recordar();
     const ring = editables()[elegida].partes[pi];
     if (ring.length <= 3) { aviso('Un polígono necesita al menos 3 vértices.', 'error'); return; }
     const v = ring[vi];
@@ -1493,8 +1578,9 @@ COMMIT;
     if (dibujo.length < 3) { aviso('Marca al menos 3 puntos para crear el área.', 'error'); return; }
     if (autoCruce(dibujo)) { aviso('El contorno se cruza consigo mismo. Quita el último punto y vuelve a marcarlo.', 'error'); return; }
     if (redibujar !== null && areas[redibujar]) {
+      recordar();
       const a = areas[redibujar];
-      a.partes = [dibujo.map((q) => [...q])];
+      a.partes = [limpiarAnillo(dibujo.map((q) => [...q]))];
       if (!suelto) pegarVecinas(a);
       recortarVecinas(a);
       dibujo = []; redibujar = null; elegida = areas.indexOf(a);
@@ -1665,6 +1751,8 @@ COMMIT;
       else if (acc === 'borrar-zona') { if (!confirm(`¿Eliminar la zona "${zonas[elegida].nombre}"? Puedes recuperarla importando un GeoJSON guardado.`)) return; zonas.splice(elegida, 1); elegida = null; guardar(); pintarDetalle(); }
       else if (acc === 'deshacer-punto') { dibujo.pop(); pintarDetalle(); arrancar(); }
       else if (acc === 'cancelar-dibujo') { const r = redibujar; dibujo = []; repNuevo = null; cambiarModo(r !== null ? 'editar' : 'ver'); arrancar(); }
+      else if (acc === 'simplificar-area') simplificarElegida();
+      else if (acc === 'deshacer') deshacer();
       else if (acc === 'redibujar-area') { if (elegida === null) return; const r = elegida; cambiarModo('dibujar'); redibujar = r; elegida = r; pintarDetalle(); arrancar(); aviso('Marca el borde nuevo tocando el mapa. Al terminar toca el primer punto o pulsa <kbd>Enter</kbd>.'); }
       else if (acc === 'cerrar-dibujo') cerrarDibujo();
       else if (acc === 'acercar') acercar(1.4);
@@ -1691,6 +1779,7 @@ COMMIT;
       if (e.target.matches('[data-mz-pegado]')) { suelto = !e.target.checked; pintarDetalle(); return; }
       const fa = e.target.closest('[data-mz-form="area"]');
       if (fa && elegida !== null && tipo === 'areas') {
+        recordar();
         const a = areas[elegida];
         a.nombre = fa.nombre.value.trim() || a.nombre;
         a.tarifa = Math.max(0, Math.round(Number(fa.tarifa.value) || 0));
@@ -1747,6 +1836,7 @@ COMMIT;
     });
     document.addEventListener('keydown', (e) => {
       if ($('#view-mapa').hidden || /input|textarea|select/i.test(document.activeElement.tagName)) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && tipo === 'areas') { e.preventDefault(); deshacer(); return; }
       if (e.key === 'Escape') { cerrarMenu(); if (modo === 'dibujar' && dibujo.length) { dibujo = []; pintarDetalle(); } else if (modo !== 'ver') cambiarModo('ver'); else { elegida = null; pintarPaneles(); } }
       else if (e.key === 'Enter' && modo === 'dibujar') cerrarDibujo();
       else if (e.key === 'Backspace' && modo === 'dibujar') { e.preventDefault(); dibujo.pop(); pintarDetalle(); }
