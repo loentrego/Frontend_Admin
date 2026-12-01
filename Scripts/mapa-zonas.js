@@ -639,6 +639,17 @@ COMMIT;
     return { plan, cuantos: new Map(orden.map((id, i) => [id, cuantos[i]])) };
   }
   const colRep = () => (modoOp === 'recogida' ? 'repartidor_recoge_id' : 'repartidor_entrega_id');
+  // ---------- Pasar pedidos de un repartidor a otro (antes "Intercambio") ----------
+  let pasar = { activo: false, de: '', a: '', sel: new Set(), todos: [], cargando: false };
+  async function cargarPasar() {
+    pasar.cargando = true; pintarDetalle();
+    try { pasar.todos = (await LESesion.pedir('GET', '/api/admin/pedidos')).pedidos; }
+    catch (e) { aviso(e.message, 'error'); pasar.todos = []; }
+    pasar.cargando = false; pintarDetalle();
+  }
+  // Los pedidos abiertos que ese repartidor tiene para recoger o para entregar
+  const pedidosDe = (id) => pasar.todos.filter((p) => p[colRep()] === id
+    && (modoOp === 'recogida' ? p.estado === 'por_recoger' : ['por_recoger', 'en_camino'].includes(p.estado)));
   let encima = null;
   let dibujo = [], prueba = null, cursor = null, callesSucias = true, arrastre = null, paneo = null, repNuevo = null;
   const capaCalles = document.createElement('canvas');
@@ -1105,6 +1116,29 @@ COMMIT;
         <button type="button" data-dsp-forma="especifico" aria-pressed="${dsp.forma === 'especifico'}">Específico</button></div>` : ''}
       ${cuerpo}`;
   }
+  function pintarPasar(box) {
+    const reps = riders(), lista = pasar.de ? pedidosDe(pasar.de) : [];
+    pasar.sel = new Set([...pasar.sel].filter((id) => lista.some((p) => p.id === id)));
+    const n = pasar.sel.size, accion = modoOp === 'recogida' ? 'recoger' : 'entregar';
+    const opciones = (sel, quitar) => `<option value="">Elegir…</option>` + reps.filter((r) => r.id !== quitar)
+      .map((r) => `<option value="${esc(r.id)}"${sel === r.id ? ' selected' : ''}>${esc(r.nombre)}</option>`).join('');
+    box.innerHTML = `
+      <header class="mz-det-cab"><div><small>${modoOp === 'recogida' ? 'Recogidas' : 'Entregas'} · cambia con el botón de arriba</small><h3>Pasar pedidos</h3></div>
+        <button type="button" class="mz-cerrar" data-pasar-abrir aria-label="Cerrar">×</button></header>
+      <div class="pas-de-a">
+        <label>De<select class="select" data-pas-de>${opciones(pasar.de, '')}</select></label>
+        <span class="pas-flecha" aria-hidden="true">→</span>
+        <label>A<select class="select" data-pas-a>${opciones(pasar.a, pasar.de)}</select></label>
+      </div>
+      ${pasar.cargando ? '<p class="mz-vacio">Cargando pedidos…</p>'
+        : !pasar.de ? `<p class="dsp-ayuda">Elige quién tiene los pedidos y a quién se los pasas. Puedes pasarlos todos o marcar solo algunos. El nuevo repartidor los ve de inmediato en su app.</p>`
+        : !lista.length ? `<p class="mz-vacio">${esc(riderNombre(pasar.de))} no tiene pedidos abiertos para ${accion}.</p>`
+        : `<label class="pas-todos"><input type="checkbox" data-pas-todos ${n === lista.length ? 'checked' : ''}> Todos (${lista.length})</label>
+          <ul class="pas-lista">${lista.map((p) => `<li><label><input type="checkbox" data-pas-sel="${esc(p.id)}" ${pasar.sel.has(p.id) ? 'checked' : ''}>
+            <span><b>${esc(modoOp === 'recogida' ? p.comercio : p.destinatario_nombre)}</b><small>${esc(modoOp === 'recogida' ? p.comercio_direccion : p.direccion)} · ${esc(p.codigo)}</small></span>
+            <span class="pas-estado">${p.estado === 'en_camino' ? 'En camino' : 'Por recoger'}</span></label></li>`).join('')}</ul>
+          <div class="mz-acciones"><button type="button" class="mz-btn-lima" data-pas-accion="pasar" ${n && pasar.a ? '' : 'disabled'}>${n ? `Pasar ${n} pedido${n === 1 ? '' : 's'}` : 'Marca los pedidos'}${pasar.a && n ? ` a ${esc(riderNombre(pasar.a).split(' ')[0])}` : ''}</button></div>`}`;
+  }
   async function guardarDespacho(asignaciones, msg) {
     try {
       const r = await LESesion.pedir('POST', '/api/admin/despacho/asignar', { modo: modoOp, asignaciones });
@@ -1153,6 +1187,7 @@ COMMIT;
   }
   function pintarDetalle() {
     const box = $('#mz-detalle');
+    if (despacho() && pasar.activo) { $('#view-mapa').dataset.detalle = 'si'; pintarPasar(box); return; }
     $('#view-mapa').dataset.detalle = modo === 'dibujar' || (elegida !== null && lista()[elegida]) ? 'si' : 'no';
     if (tipo === 'areas') { pintarDetalleArea(box); return; }
     if (modo === 'dibujar') {
@@ -1388,6 +1423,7 @@ COMMIT;
     if (!o) { elegida = null; }
     else if (o.t === tipo && o.i === elegida && modo === 'ver') elegida = null;
     else { tipo = o.t; elegida = o.i; }
+    if (elegida !== null && pasar.activo) { pasar.activo = false; $$('[data-pasar-abrir].mz-pasar-btn').forEach((b) => b.setAttribute('aria-pressed', 'false')); }
     pintarLista(); pintarDetalle();
   }
   // Zoom animado: se interpola hacia el destino en ~320 ms (suavizado)
@@ -1482,6 +1518,10 @@ COMMIT;
   function enlazarHerramientas() {
     const vista = $('#view-mapa');
     vista.addEventListener('change', (e) => {
+      if (e.target.matches('[data-pas-de]')) { pasar.de = e.target.value; if (pasar.a === pasar.de) pasar.a = ''; pasar.sel = new Set(pedidosDe(pasar.de).map((p) => p.id)); pintarDetalle(); return; }
+      if (e.target.matches('[data-pas-a]')) { pasar.a = e.target.value; pintarDetalle(); return; }
+      if (e.target.matches('[data-pas-todos]')) { pasar.sel = e.target.checked ? new Set(pedidosDe(pasar.de).map((p) => p.id)) : new Set(); pintarDetalle(); return; }
+      if (e.target.matches('[data-pas-sel]')) { const id = e.target.dataset.pasSel; e.target.checked ? pasar.sel.add(id) : pasar.sel.delete(id); pintarDetalle(); return; }
       const sel = e.target.closest('[data-dsp-pedido]');
       if (!sel) return;
       const p = dsp.pedidos.find((x) => x.id === sel.dataset.dspPedido);
@@ -1490,10 +1530,23 @@ COMMIT;
       pintarDetalle();
     });
     vista.addEventListener('click', (e) => {
+      if (e.target.closest('[data-pasar-abrir]')) {
+        pasar.activo = !pasar.activo; pasar.sel = new Set();
+        $$('[data-pasar-abrir].mz-pasar-btn').forEach((b) => b.setAttribute('aria-pressed', String(pasar.activo)));
+        if (pasar.activo) { elegida = null; cargarPasar(); } else pintarDetalle();
+        pintarLista(); return;
+      }
+      if (e.target.closest('[data-pas-accion="pasar"]')) {
+        const a = pasar.a, ids = [...pasar.sel];
+        guardarDespacho(ids.map((pedido_id) => ({ pedido_id, repartidor_id: a })), `${ids.length} pedido${ids.length === 1 ? '' : 's'} a ${riderNombre(a).split(' ')[0]}`)
+          .then(() => { pasar.sel = new Set(); cargarPasar(); });
+        return;
+      }
       const bOp = e.target.closest('[data-modo-op]');
       if (bOp) {
         modoOp = bOp.dataset.modoOp; elegida = tipo === 'localidades' ? elegida : null; dsp.clave = '';
         $$('[data-modo-op]').forEach((b) => b.setAttribute('aria-pressed', String(b === bOp)));
+        if (pasar.activo) { pasar.sel = new Set(pedidosDe(pasar.de).map((p) => p.id)); }
         cargarConteos(); return;
       }
       if (e.target.closest('[data-nombres]')) {
@@ -1535,6 +1588,7 @@ COMMIT;
       if (filaLoc) {
         const i = Number(filaLoc.dataset.mzLoc);
         if (tipo === 'localidades' && elegida === i) elegida = null; else { tipo = 'localidades'; elegida = i; encuadrar(territorio[i]); }
+        if (pasar.activo) { pasar.activo = false; document.querySelectorAll('.mz-pasar-btn').forEach((b) => b.setAttribute('aria-pressed', 'false')); }
         pintarLista(); pintarDetalle(); arrancar(); return;
       }
       const filaA = e.target.closest('[data-mz-area]');
@@ -1676,6 +1730,32 @@ COMMIT;
   function bucle(now) { raf = 0; if (!canvas.isConnected || canvas.offsetParent === null || document.hidden) return; const animando = pasoAnim(now || performance.now()); cuadro(); if (arrastre || paneo || animando) raf = requestAnimationFrame(bucle); }
   function arrancar() { if (canvas && !raf) raf = requestAnimationFrame(bucle); }   // se dibuja solo cuando algo cambia
 
+  // El periodo va arriba, dentro de la barra superior (entre el título y el buscador) si cabe; si la pantalla es
+  // angosta, vuelve a la fila de Recogida / Entrega. Solo se ve en el mapa (lo oculta el CSS en las demás vistas).
+  let casaPeriodo = null;
+  function ubicarPeriodo() {
+    const per = document.getElementById('mz-periodo'), barra = document.querySelector('.topbar');
+    const tit = document.querySelector('.topbar .topbar-title'), buscar = document.querySelector('.topbar .search');
+    if (!per || !barra || !tit || !buscar || !despacho()) return;
+    if (!casaPeriodo) {
+      casaPeriodo = per.parentElement;
+      // Su propio escuchador: así funciona dentro o fuera del mapa, sin que el del mapa lo cuente dos veces
+      per.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-periodo]'); if (!b) return;
+        e.stopPropagation();
+        periodo = b.dataset.periodo; per.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        pintarPaneles(); cargarConteos();
+      });
+    }
+    // Se mide en la barra, compacto; si no cabe, vuelve a su fila
+    per.classList.add('compacto', 'en-cabecera'); tit.after(per);
+    const hueco = buscar.getBoundingClientRect().left - per.getBoundingClientRect().right;
+    const cuenta = barra.querySelector('.account'), tTop = tit.getBoundingClientRect().top;
+    const seBaja = [buscar, cuenta].some((el) => el && el.getBoundingClientRect().top > tTop + 24);   // algo pasó a otra fila
+    if (hueco < 8 || seBaja) { per.classList.remove('compacto', 'en-cabecera'); casaPeriodo.appendChild(per); }
+  }
+  window.addEventListener('resize', () => requestAnimationFrame(ubicarPeriodo));
+
   function montar(opc = {}) {
     if (opc.areas) puedeAreas = true;   // panel de sistema: también edita las áreas
     if (!montado) {
@@ -1688,7 +1768,7 @@ COMMIT;
           .catch((e) => { aviso(`No se pudo cargar el mapa: ${e.message}`, 'error'); if (el) el.textContent = 'Sin conexión con el servidor'; });
       } else { cargarAreas(); cargar(); }   // primero las áreas: las zonas viejas se pasan a su id
       enlazarMapa(); enlazarHerramientas();
-      new ResizeObserver(() => { if (canvas.offsetParent !== null) { medir(); arrancar(); } }).observe(canvas);
+      new ResizeObserver(() => { if (canvas.offsetParent !== null) { medir(); arrancar(); ubicarPeriodo(); } }).observe(canvas);
       document.addEventListener('visibilitychange', arrancar);
       cargarDivision('localidades');
       // En el admin, si el servidor tiene el archivo detallado (vps/calles-detalle.sh), se usa ese; si no, el liviano
@@ -1702,6 +1782,7 @@ COMMIT;
       });
     }
     tipo = 'reparto'; cambiarModo(modo); pintarPaneles(); arrancar();
+    requestAnimationFrame(ubicarPeriodo);
     if (despacho()) { cargarConteos(); if (!montar.refresco) montar.refresco = setInterval(() => { if (!document.hidden && canvas.offsetParent !== null) cargarConteos(); }, 30000); }
     requestAnimationFrame(() => { medir(); arrancar(); });
   }

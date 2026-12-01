@@ -29,17 +29,21 @@
 
   // Protege una página: sin sesión vuelve al login. Devuelve una promesa con "quién soy".
   const mostrar = () => { document.documentElement.style.visibility = ''; };
-  function proteger({ sistema = false, mostrar: verYa = true } = {}) {
+  // sistema: la página es del panel de sistema (solo cuentas de sistema).
+  // operacion: la página es del panel de operación; las cuentas de sistema (el técnico) no entran aquí.
+  function proteger({ sistema = false, operacion = false, mostrar: verYa = true } = {}) {
     if (!real) {
       const tk = localStorage.getItem('auth_token');
       const ok = sistema ? ['demo-sistema', 'demo-tecnico'].includes(tk) : !!tk;
       if (!ok) { location.replace(login); return new Promise(() => {}); }
+      if (operacion && (tk === 'demo-tecnico' || tk === 'demo-sistema')) { location.replace(raiz + 'sistema/panel.html'); return new Promise(() => {}); }
       const yo = { nombre: 'Equipo técnico', rol: 'admin', correo: 'tecnico@loentrego.com', celular: '3000000003', acceso_sistema: tk === 'demo-tecnico' || tk === 'demo-sistema', prueba: true };
       return Promise.resolve(yo);
     }
     document.documentElement.style.visibility = 'hidden';   // no mostrar nada hasta saber quién es
     return pedir('GET', '/api/yo').then((yo) => {
       if (sistema && !esSistema(yo)) { location.replace(raiz + 'Pages/paneladmin.html'); return new Promise(() => {}); }
+      if (operacion && esSistema(yo)) { location.replace(raiz + 'sistema/panel.html'); return new Promise(() => {}); }
       if (verYa) mostrar();
       return yo;
     }).catch(() => { location.replace(login); return new Promise(() => {}); });

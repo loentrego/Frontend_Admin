@@ -166,8 +166,6 @@
     pedidos: { title: 'Pedidos', render: renderPedidos },
     cuentas: { title: 'Repartidores y comercios', render: renderCuentas },
     mapa: { title: 'Mapa de despacho', render: () => window.LEMapa && window.LEMapa.montar() },
-    enlaces: { title: 'Enlaces de registro', render: renderEnlaces },
-    intercambio: { title: 'Intercambio de repartidor', render: renderIntercambio },
     liquidacion: { title: 'Liquidación', render: renderLiquidacion },
   };
   let view = 'resumen';
@@ -175,6 +173,8 @@
   function go(v, { push = true } = {}) {
     // Las direcciones viejas (#repartidores, #comercios) abren Cuentas en esa pestaña
     if (v === 'repartidores' || v === 'comercios') { cuentaTipo = v; v = 'cuentas'; }
+    if (v === 'enlaces') { v = 'cuentas'; verEnlaces = true; }    // Enlaces ahora vive en Cuentas (Invitar)
+    if (v === 'intercambio') v = 'mapa';                            // Intercambio ahora es "Pasar pedidos" en el mapa
     if (!VIEWS[v]) v = 'resumen';
     view = v;
     $$('[data-nav]').forEach((a) => a.setAttribute('aria-current', a.dataset.nav === v ? 'page' : 'false'));
@@ -243,7 +243,7 @@
     }).join('');
     $('#riders-today').innerHTML = filasRep
       ? filasRep + filasRep.replace(/<li class="rt-row">/g, '<li class="rt-row" aria-hidden="true">')
-      : '<li class="rt-vacio">Aún no hay repartidores. Llegan cuando se registren con un enlace de Enlaces.</li>';
+      : '<li class="rt-vacio">Aún no hay repartidores. Invítalos desde Cuentas → Invitar.</li>';
 
     $$('.corredor').forEach((c) => { const n = c.firstElementChild.children.length / 2; c.style.setProperty('--dur', `${Math.max(14, n * 3.2)}s`); });
     renderSolicitudes();
@@ -590,6 +590,7 @@
     const n = { repartidores: RIDERS.length, comercios: COMERCIOS.length };
     $$('[data-cu-n]').forEach((el) => { const k = n[el.dataset.cuN]; el.textContent = `${k} ${k === 1 ? 'cuenta' : 'cuentas'}`; });
     if (cuentaTipo === 'repartidores') renderRepartidores(); else renderComercios();
+    renderEnlaces();
   }
 
   // ---------- Repartidores: estadísticas por repartidor ----------
@@ -653,8 +654,15 @@
   const fmtDate = (iso) => new Date(iso).toLocaleString('es-CO', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 
   let ENLACES = [];   // en el servidor: GET /api/admin/enlaces (la URL completa solo se ve al crearla)
+  let verEnlaces = false;
+  function marcarEnlaces(n) {
+    $$('[data-enl-n]').forEach((el) => { el.textContent = n; });
+    const caja = $('#cu-enlaces'), b = $('[data-action="ver-enlaces"]');
+    if (caja) caja.hidden = !verEnlaces;
+    if (b) b.setAttribute('aria-expanded', String(verEnlaces));
+  }
   function renderEnlacesApi() {
-    $$('#view-enlaces .gen .field-label, #view-enlaces .gen .input').forEach((x) => { x.hidden = true; });
+    marcarEnlaces(ENLACES.length);
     $('#links').innerHTML = ENLACES.length ? ENLACES.map((l) => `<li class="link-row">
         <span class="badge" data-type="${l.rol}">${l.rol === 'repartidor' ? 'Repartidor' : 'Comercio'}</span>
         ${l.url ? `<code class="link-url" title="${esc(l.url)}">${esc(l.url)}</code>` : `<span class="link-url">${esc(l.nota || 'Sin nota')} · <small>el enlace solo se puede copiar al crearlo</small></span>`}
@@ -687,15 +695,14 @@
   async function generateLinkApi(type) {
     try {
       const l = await LESesion.pedir('POST', '/api/admin/enlaces', { rol: type });
-      ENLACES.unshift(l); renderEnlacesApi();
+      ENLACES.unshift(l); verEnlaces = true; renderEnlacesApi();
       try { await navigator.clipboard.writeText(l.url); toast(`Enlace de ${type} creado y copiado · válido 24 h`); }
       catch { toast(`Enlace de ${type} creado · cópialo de la lista`); }
     } catch (e) { toast(e.message, 'error'); }
   }
   function generateLink(type) {
     if (API) { generateLinkApi(type); return; }
-    const input = $('#base-' + type);
-    const base = input.value.trim() || input.placeholder;
+    const base = `https://loentrego.github.io/Frontend_Links/form%20${type}/`;   // modo prueba (sin servidor)
     const token = (Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4)).toUpperCase();
     const url = `${base}${base.includes('?') ? '&' : '?'}token=${token}`;
     const nowD = new Date();
@@ -895,6 +902,7 @@
       x.estado = 'pagada'; x.pagada = new Date().toISOString();
       saveLiq(d); renderLiquidacion(); toast('Marcado como pagado');
     },
+    'ver-enlaces': () => { verEnlaces = !verEnlaces; marcarEnlaces(API ? ENLACES.length : loadLinks().length); },
     ficha: (el) => { if (el.dataset.ver === 'datos') fichasAbiertas.add(el.dataset.id); else fichasAbiertas.delete(el.dataset.id); renderCuentas(); },
     'sol-contactada': (el) => {
       if (API) {

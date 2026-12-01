@@ -9,10 +9,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../Styles/Styles-paneladmin.css?v=45">
+<link rel="stylesheet" href="../Styles/Styles-paneladmin.css?v=51">
 <script>(function(){var t=localStorage.getItem('loentrego-admin-tema')||'auto';document.documentElement.dataset.tema=t;})();</script>
-<script src="../Scripts/sesion.js?v=2"></script>
-<script>window.LEYo = LESesion.proteger({ mostrar: false });   /* se muestra cuando el panel ya tiene los datos */</script>
+<script src="../Scripts/sesion.js?v=3"></script>
+<script>window.LEYo = LESesion.proteger({ mostrar: false, operacion: true });   /* se muestra cuando el panel ya tiene los datos */</script>
 <link rel="icon" href="../img/icons/icon-192.png">
 </head>
 <body>
@@ -41,14 +41,6 @@
       <a href="#mapa" data-nav="mapa">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 4-6 2.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5Z"/><path d="M9 4v13.5M15 6.5V20"/></svg>
         <span>Mapa</span>
-      </a>
-      <a href="#enlaces" data-nav="enlaces">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg>
-        <span>Enlaces</span>
-      </a>
-      <a href="#intercambio" data-nav="intercambio">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg>
-        <span>Intercambio</span>
       </a>
       <a href="#liquidacion" data-nav="liquidacion">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v.01M18 14.5v.01"/></svg>
@@ -87,7 +79,6 @@
             <div><dt>Correo</dt><dd data-admin-correo></dd></div>
             <div><dt>Celular</dt><dd data-admin-celular></dd></div>
           </dl>
-          <a class="btn-ghost menu-sistema" href="../sistema/panel.html" hidden>Panel de sistema</a>
           <p class="tema-tit">Apariencia</p>
           <div class="seg tema-seg" role="radiogroup" aria-label="Tema">
             <button type="button" role="radio" data-action="tema" data-tema="claro" aria-checked="false">Claro</button>
@@ -155,7 +146,17 @@
               <span><b>Comercios</b><small data-cu-n="comercios">—</small></span>
             </button>
           </div>
-          <div class="cu-periodo">
+          <div class="cu-invitar" aria-label="Invitar con un enlace de registro">
+            <span class="cu-inv-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg></span>
+            <span class="cu-inv-txt"><b>Invitar</b><small>enlace de un solo uso · 24 h</small></span>
+            <button type="button" class="cu-inv-btn" data-action="gen-link" data-type="repartidor">+ Repartidor</button>
+            <button type="button" class="cu-inv-btn" data-action="gen-link" data-type="comercio">+ Comercio</button>
+            <button type="button" class="cu-inv-ver" data-action="ver-enlaces" aria-expanded="false" aria-controls="cu-enlaces"><span data-enl-n>0</span> sin usar</button>
+          </div>
+        </div>
+        <div class="cu-enlaces" id="cu-enlaces" hidden><ul class="link-list" id="links"></ul></div>
+        <div class="cu-fila cu-fila-2">
+          <div class="cu-periodo cu-periodo-ancho">
             <span class="cu-periodo-txt">Métricas <span data-st-txt>del día</span></span>
             <div class="seg seg-sm" role="group" aria-label="Periodo">
               <button type="button" data-st-periodo="dia" aria-pressed="true">1 día</button>
@@ -181,7 +182,7 @@
         <div class="mz-tip" id="mz-tip" hidden></div>
 
         <!-- Siempre visible: recogida o entrega, y el periodo -->
-        <div class="mz-flota mz-arriba-izq">
+        <div class="mz-flota mz-arriba-izq mz-fila-op">
           <div class="mz-tipo mz-op" role="group" aria-label="Qué se reparte">
             <button type="button" data-modo-op="recogida" aria-pressed="false">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5 4.5 4h15L21 9.5M3 9.5h18M5 12v8h14v-8"/><path d="M12 13v5M9.5 15.5 12 18l2.5-2.5"/></svg>
@@ -204,6 +205,9 @@
 
         <!-- Herramientas: cambian según el tipo de zona -->
         <div class="mz-flota mz-arriba-der">
+          <button type="button" class="mz-pasar-btn" data-pasar-abrir aria-pressed="false" title="Pasar pedidos de un repartidor a otro">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg><span>Pasar pedidos</span>
+          </button>
           <div class="chips" id="mz-capas" role="toolbar" aria-label="Capas del mapa">
             <button type="button" class="chip" data-capa="localidades" aria-pressed="true">Localidades</button>
             <button type="button" class="chip" data-capa="upz" aria-pressed="false" title="Unidades de Planeamiento Zonal de Bogotá (en Soacha y Funza, sus comunas y sectores)">UPZ</button>
@@ -238,28 +242,6 @@
       </div>
     </section>
 
-    <!-- ===== Enlaces ===== -->
-    <section class="view" id="view-enlaces" hidden>
-      <p class="section-sub">Crea un enlace de un solo uso, válido por 24 horas, para que un repartidor o un comercio cree su cuenta. Cópialo y envíalo por correo.</p>
-      <div class="gen-grid">
-        <article class="card gen">
-          <span class="badge" data-type="repartidor">Repartidor</span>
-          <h2>Nuevo repartidor</h2>
-          <label class="field-label" for="base-repartidor">URL del formulario</label>
-          <input class="input" id="base-repartidor" type="url" placeholder="https://loentrego.com/registro-repartidor">
-          <button type="button" class="btn" data-action="gen-link" data-type="repartidor">Generar enlace</button>
-        </article>
-        <article class="card gen">
-          <span class="badge" data-type="comercio">Comercio</span>
-          <h2>Nuevo comercio</h2>
-          <label class="field-label" for="base-comercio">URL del formulario</label>
-          <input class="input" id="base-comercio" type="url" placeholder="https://loentrego.com/registro-comercio">
-          <button type="button" class="btn" data-action="gen-link" data-type="comercio">Generar enlace</button>
-        </article>
-      </div>
-      <h2 class="sub-title">Enlaces generados</h2>
-      <ul class="link-list" id="links"></ul>
-    </section>
 
     <!-- ===== Intercambio ===== -->
     <section class="view" id="view-liquidacion" hidden>
@@ -273,21 +255,6 @@
       <div id="liq"></div>
     </section>
 
-    <section class="view" id="view-intercambio" hidden>
-      <p class="section-sub">Si un paquete necesita cambiar de mensajero, elige quién lo tiene, el paquete y quién lo va a entregar ahora. El repartidor nuevo lo verá de inmediato en su app.</p>
-      <article class="card exchange">
-        <div class="ex-grid">
-          <div><label class="field-label" for="ex-from">Repartidor actual</label><select class="select" id="ex-from"></select></div>
-          <span class="swap" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg></span>
-          <div><label class="field-label" for="ex-to">Nuevo repartidor</label><select class="select" id="ex-to"></select></div>
-        </div>
-        <label class="field-label" for="ex-package">Paquete</label>
-        <select class="select" id="ex-package"></select>
-        <button type="button" class="btn" id="btn-exchange" data-action="exchange">Intercambiar repartidor</button>
-      </article>
-      <h2 class="sub-title">Historial de intercambios</h2>
-      <ul class="hist-list" id="ex-history"></ul>
-    </section>
   </div>
 </div>
 
@@ -305,7 +272,7 @@
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <script src="../Scripts/vendor/polygon-clipping.min.js"></script>
-<script src="../Scripts/mapa-zonas.js?v=38"></script>
-<script src="../Scripts/Scripts-paneladmin.js?v=34"></script>
+<script src="../Scripts/mapa-zonas.js?v=44"></script>
+<script src="../Scripts/Scripts-paneladmin.js?v=35"></script>
 </body>
 </html>
