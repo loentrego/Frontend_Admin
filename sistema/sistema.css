@@ -283,3 +283,19 @@ details summary { margin-top: 10px; font-size: 0.8rem; font-weight: 600; color: 
 .sub-tabs { width: fit-content; margin-bottom: 1.25rem; }
 .sub-tabs button[aria-selected="true"] { background: var(--lima, #B5DB2E); color: #12092E; }
 .sitios-nginx .sn-estado { display: inline-flex; align-items: center; gap: 8px; }
+
+/* ===== Estado y Mantenimiento condensados ===== */
+.sec-cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 22px 0 10px; }
+.sec-tit { margin: 0; font: 700 1rem var(--f-titulo); }
+.tarj .linea { display: block; width: 100%; height: 40px; margin: 8px 0 2px; }
+.alertas li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.alertas li > span { flex: 1; }
+.interruptores li { display: flex; align-items: center; gap: 10px; }
+.canales li { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 10px; }
+.canales li .seg-est, .canales li .entrada { grid-column: 1 / -1; }
+.sub-tabs { display: none; }
+.canales li { grid-template-columns: auto 1fr auto; }
+.canales li .seg-est { grid-column: 3; display: inline-flex; flex-wrap: nowrap; justify-self: end; }
+.canales li .entrada { grid-column: 1 / -1; }
+@media (max-width: 700px) { .canales li .seg-est { grid-column: 1 / -1; justify-self: start; } }
+.interruptores li .fila-main { flex: 1; min-width: 0; text-align: left; }

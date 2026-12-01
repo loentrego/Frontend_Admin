@@ -521,6 +521,9 @@
     if (view === 'cuentas') renderCuentas();
   }
   const minutos = (x) => (x === null || x === undefined ? '—' : x >= 60 ? `${Math.floor(x / 60)}<small> h</small> ${x % 60}<small> min</small>` : `${x}<small> min</small>`);
+  const pct = (x) => (x === null || x === undefined ? '—' : `${x}<small>%</small>`);
+  // 15 → "3 p. m."; corto: "3 p. m." sin <small>
+  const horaPico = (h, corto) => { if (h === null || h === undefined) return '—'; const h12 = h % 12 || 12, ap = h < 12 ? 'a. m.' : 'p. m.'; return corto ? `${h12} ${ap}` : `${h12}<small> ${ap}</small>`; };
   const num = (x) => (x === null || x === undefined ? '—' : Number(x).toLocaleString('es-CO'));
   // Novedades: lo que reportaron (repartidor) o lo que pasó con sus pedidos (comercio)
   function cerrarNovedades() { const ov = $('#nov-ov'); if (ov) ov.hidden = true; }
@@ -664,8 +667,9 @@
           <span class="st-quien"><b>${esc(r.nombre)}</b><small>${phone(r.celular)}</small></span></header>
         ${pestanas(r.id, verDatos)}
         ${verDatos ? fichaRepartidor(r) : (() => { const m = (METR && METR.rep.get(r.id)) || {}; return `
-        <dl class="st-datos st-datos-2">
+        <dl class="st-datos st-datos-5">
           ${dato('lavanda', 'Entregados', num(m.entregados), PERIODOS_ST[stPeriodo][1])}
+          ${dato('menta', 'A la primera', pct(m.primera_pct), 'sin novedades')}
           ${datoNovedades('repartidor', r.id, r.nombre, m.novedades, 'ver reportes')}
           ${dato('cielo', 'Tiempo de entrega', minutos(m.min_entrega), 'promedio por pedido')}
           ${dato('ambar', 'Tiempo de recogida', minutos(m.min_recogida), 'promedio por pedido')}
@@ -691,9 +695,11 @@
           <span class="st-quien"><b>${esc(c.nombre)}</b><small>${esc(TIPOS_COMERCIO[c.categoria] || c.categoria || '')}</small></span></header>
         ${pestanas(c.id, verDatos)}
         ${verDatos ? fichaComercio(c) : (() => { const m = (METR && METR.com.get(c.id)) || {}; return `
-        <dl class="st-datos">
+        <dl class="st-datos st-datos-5">
           ${dato('lima', 'Cobro prom.', m.cobro_prom ? money(m.cobro_prom) : '—', 'por pedido')}
           ${dato('cielo', 'Pedidos al día', m.pedidos_dia === undefined ? '—' : Number(m.pedidos_dia).toLocaleString('es-CO', { maximumFractionDigits: 1 }), `${num(m.pedidos)} en total`)}
+          ${dato('ambar', 'Hora pico', horaPico(m.hora_pico), m.hora_pico == null ? 'sin pedidos' : 'cuando más pide')}
+          ${dato('coral', 'No efectivos', pct(m.no_primera_pct), 'a la primera')}
           ${datoNovedades('comercio', c.id, c.nombre, m.novedades, 'ver')}
         </dl>`; })()}
       </article>`;

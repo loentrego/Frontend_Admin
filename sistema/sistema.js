@@ -7,8 +7,6 @@
 //    GET  /api/sistema/canales · PUT /api/sistema/canales                (tabla estado_canales)
 //    PUT  /api/sistema/sitios/:sitio/mantenimiento { activo }            (archivo /srv/loentrego/mantenimiento/:sitio.on)
 //    GET  /api/sistema/mantenimientos · POST · DELETE /:id                (tabla mantenimientos)
-//    GET  /api/sistema/nginx · PUT /api/sistema/nginx/:archivo { habilitado }
-//    POST /api/sistema/nginx/probar (nginx -t) · POST /api/sistema/nginx/aplicar (probar + recargar)
 //    GET  /api/sistema/respaldos · POST /api/sistema/respaldos            (vps/respaldo.sh)
 //    GET  /api/sistema/seguridad · DELETE /api/sistema/bloqueos/:ip      (intentos_ingreso, fail2ban, errores 5xx)
 //    GET  /api/sistema/ajustes · PUT /api/sistema/ajustes { correos, telefonos, redes }   (tabla ajustes)
@@ -214,107 +212,94 @@
   // ---------------- Vistas ----------------
   const V = {};
 
-  V.resumen = async (el) => {
+  // Línea pequeña dentro de cada tarjeta de recursos
+  function linea(puntos, k, color, max) {
+    if (!puntos || puntos.length < 2) return '';
+    const W = 220, H = 44, top = max ?? Math.max(1, ...puntos.map((p) => p[k])) * 1.15;
+    const pts = puntos.map((p, i) => `${((i / (puntos.length - 1)) * W).toFixed(1)},${(H - 2 - (p[k] / top) * (H - 4)).toFixed(1)}`).join(' ');
+    return `<svg class="linea" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,${H} ${pts} ${W},${H}" fill="${color}" opacity=".14"/><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+  }
+
+  // ===== Estado: salud, recursos (con su gráfica), servicios, respaldos y HTTPS — todo en una vista =====
+  let rango = '5m';
+  V.estado = async (el) => {
     if (fuente === 'sin') { el.innerHTML = sinDatos(); return; }
-    const e = datos = await pedir('GET', '/api/sistema/estado');
-    const r = e.recursos;
+    const [e, s, rs] = await Promise.all([pedir('GET', '/api/sistema/estado'), pedir('GET', `/api/sistema/recursos?rango=${rango}`), pedir('GET', '/api/sistema/respaldos')]);
+    datos = e;
+    const r = e.recursos, p = s.puntos || [];
     const ramPct = (r.ram_usada / r.ram_total) * 100, discoPct = (r.disco_usado / r.disco_total) * 100;
     const alertas = [];
-    e.servicios.filter((s) => !s.activo).forEach((s) => alertas.push(['fail', `${s.nombre} está detenido.`]));
+    e.servicios.filter((x) => !x.activo).forEach((x) => alertas.push(['fail', `${x.nombre} está detenido.`]));
     if (discoPct >= 80) alertas.push(['warn', `El disco va en ${fmt(discoPct)} %.`]);
     if (ramPct >= 85) alertas.push(['warn', `La memoria va en ${fmt(ramPct)} %.`]);
-    e.certificados.filter((c) => !c.vence).forEach((c) => alertas.push(['warn', `No se pudo leer el certificado HTTPS de ${c.dominio}.`]));
     e.certificados.filter((c) => c.vence && dias(c.vence) <= 15).forEach((c) => alertas.push(['warn', `El certificado HTTPS de ${c.dominio} vence en ${dias(c.vence)} días.`]));
-    if (!e.respaldo || (Date.now() - new Date(e.respaldo.fecha)) > 26 * 3600000) alertas.push(['warn', 'No hay respaldo de la base en las últimas 26 horas.']);
-    e.sitios.filter((s) => s.mantenimiento).forEach((s) => alertas.push(['info', `${s.dominio} está en mantenimiento.`]));
-    e.sitios.filter((s) => !s.mantenimiento && s.http >= 500).forEach((s) => alertas.push(['fail', `${s.dominio} responde ${s.http}.`]));
-
+    if (!e.respaldo || (Date.now() - new Date(e.respaldo.fecha)) > 26 * 3600000) alertas.push(['warn', 'No hay respaldo de la base en las últimas 26 horas.', '<button type="button" class="btn-sec sm" data-accion="respaldar">Respaldar ahora</button>']);
+    e.sitios.filter((x) => x.mantenimiento).forEach((x) => alertas.push(['info', `${x.dominio} está en mantenimiento.`, '<a class="btn-sec sm" href="#mantenimiento">Ver</a>']));
+    e.sitios.filter((x) => !x.mantenimiento && x.http >= 500).forEach((x) => alertas.push(['fail', `${x.dominio} responde ${x.http}.`]));
+    const caido = alertas.some((a) => a[0] === 'fail');
+    const u = rs.respaldos[0];
     el.innerHTML = `
-      <div class="salud ${alertas.some((a) => a[0] === 'fail') ? 'mal' : alertas.length ? 'ojo' : 'bien'}">
+      <div class="salud ${caido ? 'mal' : alertas.length ? 'ojo' : 'bien'}">
         <span class="salud-ico" aria-hidden="true"></span>
-        <div><b>${alertas.some((a) => a[0] === 'fail') ? 'Hay algo caído' : alertas.length ? 'Todo arriba, con avisos' : 'Todo funciona'}</b>
+        <div><b>${caido ? 'Hay algo caído' : alertas.length ? 'Todo arriba, con avisos' : 'Todo funciona'}</b>
           <small>${esc(e.servidor.nombre)} · ${esc(e.servidor.so)} · encendido hace ${duracion(e.servidor.uptime_s)}</small></div>
       </div>
-      ${alertas.length ? `<ul class="alertas">${alertas.map(([t, m]) => `<li data-t="${t}">${esc(m)}</li>`).join('')}</ul>` : ''}
+      ${alertas.length ? `<ul class="alertas">${alertas.map(([t, m, acc]) => `<li data-t="${t}"><span>${esc(m)}</span>${acc || ''}</li>`).join('')}</ul>` : ''}
+
+      <div class="sec-cab"><h2 class="sec-tit">Recursos</h2>
+        <div class="seg seg-sm" role="group" aria-label="Rango de las gráficas"><button type="button" data-rango="5m" aria-pressed="${rango === '5m'}">En vivo</button><button type="button" data-rango="24h" aria-pressed="${rango === '24h'}">24 horas</button></div></div>
       <div class="tarjetas">
-        <article class="tarj"><small>CPU (${e.servidor.vcpu} núcleos)</small><b>${fmt(r.cpu)}<span>%</span></b>${medidor(r.cpu, tono(r.cpu))}<em>Carga ${r.carga.map((c) => fmt(c, 2)).join(' · ')}</em></article>
-        <article class="tarj"><small>Memoria</small><b>${fmt(ramPct)}<span>%</span></b>${medidor(ramPct, tono(ramPct))}<em>${bytes(r.ram_usada)} de ${bytes(r.ram_total)}</em></article>
-        <article class="tarj"><small>Disco</small><b>${fmt(discoPct)}<span>%</span></b>${medidor(discoPct, tono(discoPct))}<em>${bytes(r.disco_usado)} de ${bytes(r.disco_total)}</em></article>
-        <article class="tarj"><small>Red ahora</small><b class="b-red">↓ ${red(r.red_rx)}</b><em>↑ ${red(r.red_tx)} · ${r.pg_conexiones} conexiones a la base</em></article>
+        <article class="tarj"><small>CPU · ${e.servidor.vcpu} núcleos</small><b>${fmt(r.cpu)}<span>%</span></b>${medidor(r.cpu, tono(r.cpu))}${linea(p, 'cpu', 'var(--cielo)', 100)}<em>Carga ${r.carga.map((c) => fmt(c, 2)).join(' · ')}</em></article>
+        <article class="tarj"><small>Memoria</small><b>${fmt(ramPct)}<span>%</span></b>${medidor(ramPct, tono(ramPct))}${linea(p, 'ram', 'var(--lavanda)', 100)}<em>${bytes(r.ram_usada)} de ${bytes(r.ram_total)}</em></article>
+        <article class="tarj"><small>Disco</small><b>${fmt(discoPct)}<span>%</span></b>${medidor(discoPct, tono(discoPct))}<em>Libres ${bytes(r.disco_total - r.disco_usado)} de ${bytes(r.disco_total)}</em></article>
+        <article class="tarj"><small>Red</small><b class="b-red">↓ ${red(r.red_rx)}</b>${linea(p, 'rx', 'var(--lima)')}<em>↑ ${red(r.red_tx)} · base: ${r.pg_conexiones}/${r.pg_max} conexiones</em></article>
       </div>
+
       <div class="dos">
         <article class="caja"><header><h2>Servicios</h2></header>
-          <ul class="filas">${e.servicios.map((s) => `<li><span class="punto ${s.activo ? 'ok' : 'fail'}"></span><span class="fila-main"><b>${esc(s.nombre)}</b><small>${[s.version, s.nota].filter(Boolean).map(esc).join(' · ')}</small></span><span class="fila-lado">${s.activo ? (s.desde ? `encendido sin parar ${hace(s.desde).replace('hace ', 'desde hace ')}` : 'encendido') : '<b class="rojo">detenido</b>'}</span></li>`).join('')}</ul>
+          <ul class="filas">${e.servicios.map((x) => `<li><span class="punto ${x.activo ? 'ok' : 'fail'}"></span><span class="fila-main"><b>${esc(x.nombre)}</b><small>${[x.version, x.nota].filter(Boolean).map(esc).join(' · ')}</small></span><span class="fila-lado">${x.activo ? (x.desde ? hace(x.desde).replace('hace ', 'desde hace ') : 'encendido') : '<b class="rojo">detenido</b>'}</span></li>`).join('')}</ul>
         </article>
-        <article class="caja"><header><h2>Sitios</h2><a href="#mantenimiento">Mantenimiento</a></header>
-          <ul class="filas">${e.sitios.map((s) => `<li><span class="punto ${s.mantenimiento ? 'warn' : s.http < 400 ? 'ok' : 'fail'}"></span><span class="fila-main"><b>${esc(s.dominio)}</b><small>${s.mantenimiento ? 'En mantenimiento (responde 503 a propósito)' : `Responde ${s.http}`}</small></span><span class="fila-lado mono">${s.ms} ms</span></li>`).join('')}</ul>
+        <article class="caja"><header><h2>Respaldos y HTTPS</h2><button type="button" class="btn-primario sm" data-accion="respaldar">Respaldar ahora</button></header>
+          <div class="destacado"><small>Último respaldo</small><b>${u ? hace(u.fecha) : 'Nunca'}</b><em>${u ? `${fecha(u.fecha)} · ${bytes(u.bytes)}` : 'Cada noche a las 3:00'}</em></div>
+          <p class="sub">Cada noche a las 3:00 · ${esc(rs.destino)} · se guardan ${rs.retencion_dias} días.</p>
+          <ul class="filas compactas">${e.certificados.map((c) => { if (!c.vence) return `<li><span class="punto warn"></span><span class="fila-main"><b>${esc(c.dominio)}</b><small>Certificado: no se pudo leer</small></span></li>`; const d = dias(c.vence); return `<li><span class="punto ${d <= 7 ? 'fail' : d <= 20 ? 'warn' : 'ok'}"></span><span class="fila-main"><b>${esc(c.dominio)}</b><small>Certificado hasta el ${fecha(c.vence, false)}</small></span><span class="fila-lado"><b>${d}</b>&nbsp;días</span></li>`; }).join('')}</ul>
         </article>
       </div>`;
   };
 
-  let rango = '5m';
-  V.recursos = async (el) => {
-    if (fuente === 'sin') { el.innerHTML = sinDatos(); return; }
-    const [e, s] = await Promise.all([pedir('GET', '/api/sistema/estado'), pedir('GET', `/api/sistema/recursos?rango=${rango}`)]);
-    const p = s.puntos, r = e.recursos;
-    el.innerHTML = `
-      <div class="cab">
-        <p class="sub">${rango === '5m' ? 'Últimos 5 minutos, se actualiza cada 5 segundos.' : 'Últimas 24 horas, un punto cada media hora.'}</p>
-        <div class="seg" role="group" aria-label="Rango"><button type="button" data-rango="5m" aria-pressed="${rango === '5m'}">En vivo</button><button type="button" data-rango="24h" aria-pressed="${rango === '24h'}">24 horas</button></div>
-      </div>
-      <div class="graficas">
-        <article class="caja"><header><h2>CPU</h2><span class="dato" style="--c:var(--cielo)">${fmt(r.cpu)} %</span></header>${grafica(p, [{ k: 'cpu', c: 'var(--cielo)' }], { max: 100, unidad: '%' })}</article>
-        <article class="caja"><header><h2>Memoria</h2><span class="dato" style="--c:var(--lavanda)">${fmt((r.ram_usada / r.ram_total) * 100)} %</span></header>${grafica(p, [{ k: 'ram', c: 'var(--lavanda)' }], { max: 100, unidad: '%' })}</article>
-        <article class="caja ancha"><header><h2>Red</h2><span class="leyenda"><i style="--c:var(--lima)"></i>Entra ${red(r.red_rx)} <i style="--c:var(--ambar)"></i>Sale ${red(r.red_tx)}</span></header>${grafica(p, [{ k: 'rx', c: 'var(--lima)' }, { k: 'tx', c: 'var(--ambar)' }], { unidad: 'red', ancho: 1300 })}</article>
-      </div>
-      <div class="tarjetas tres">
-        <article class="tarj"><small>Carga del sistema</small><b>${r.carga.map((c) => fmt(c, 2)).join(' · ')}</b><em>1, 5 y 15 minutos · ${e.servidor.vcpu} núcleos</em></article>
-        <article class="tarj"><small>Conexiones a PostgreSQL</small><b>${r.pg_conexiones}<span> / ${r.pg_max}</span></b>${medidor((r.pg_conexiones / r.pg_max) * 100, tono((r.pg_conexiones / r.pg_max) * 100))}</article>
-        <article class="tarj"><small>Disco libre</small><b>${bytes(r.disco_total - r.disco_usado)}</b>${medidor((r.disco_usado / r.disco_total) * 100, tono((r.disco_usado / r.disco_total) * 100))}</article>
-      </div>`;
-  };
-
+  // ===== Mantenimiento: sitios (salud + interruptor), programar, historial y lo que ve la gente =====
   let canalesEdit = null;
-  V.canales = async (el) => {
-    if (fuente === 'sin') { el.innerHTML = sinDatos(); return; }
-    if (!canalesEdit) canalesEdit = (await pedir('GET', '/api/sistema/canales')).canales.map((c) => ({ ...c }));
-    const est = { ok: 'Activo', warn: 'Mantenimiento', fail: 'Sin servicio' };
-    el.innerHTML = `
-      <p class="sub">Lo que muestra la página de mantenimiento en "Estado de los servicios". Cambiarlo aquí no apaga nada: solo informa.</p>
-      <div class="dos">
-        <article class="caja"><header><h2>Canales</h2></header>
-          <ul class="canales">${canalesEdit.map((c, i) => `
-            <li>
-              <b>${esc(c.canal)}</b>
-              <div class="seg seg-est" role="radiogroup" aria-label="Estado de ${esc(c.canal)}">${Object.entries(est).map(([k, t]) => `<button type="button" role="radio" data-canal="${i}" data-est="${k}" aria-checked="${c.estado === k}">${t}</button>`).join('')}</div>
-              <input class="entrada" data-canal-texto="${i}" value="${esc(c.texto)}" maxlength="40" aria-label="Texto de ${esc(c.canal)}">
-            </li>`).join('')}</ul>
-          <div class="acciones"><button type="button" class="btn-primario" data-accion="guardar-canales">Guardar y publicar</button></div>
-        </article>
-        <article class="caja"><header><h2>Así se ve</h2><small>Página de mantenimiento</small></header>
-          <ul class="vista-previa">${canalesEdit.map((c) => `<li><span class="punto ${c.estado}"></span><span><b>${esc(c.canal)}</b><small>${esc(c.texto)}</small></span></li>`).join('')}</ul>
-        </article>
-      </div>`;
-  };
-
+  const EST_CANAL = { ok: 'Activo', warn: 'Mantenimiento', fail: 'Sin servicio' };
+  function pintarCanales() {
+    const c = $('#mant-canales'); if (!c || !canalesEdit) return;
+    c.innerHTML = `
+      <ul class="canales">${canalesEdit.map((x, i) => `
+        <li>
+          <span class="punto ${x.estado}"></span><b>${esc(x.canal)}</b>
+          <div class="seg seg-est" role="radiogroup" aria-label="Estado de ${esc(x.canal)}">${Object.entries(EST_CANAL).map(([k, t]) => `<button type="button" role="radio" data-canal="${i}" data-est="${k}" aria-checked="${x.estado === k}">${t}</button>`).join('')}</div>
+          <input class="entrada" data-canal-texto="${i}" value="${esc(x.texto)}" maxlength="40" aria-label="Texto de ${esc(x.canal)}">
+        </li>`).join('')}</ul>
+      <div class="acciones"><button type="button" class="btn-primario" data-accion="guardar-canales">Guardar y publicar</button></div>`;
+  }
   V.mantenimiento = async (el) => {
     if (fuente === 'sin') { el.innerHTML = sinDatos(); return; }
     const [e, m] = await Promise.all([pedir('GET', '/api/sistema/estado'), pedir('GET', '/api/sistema/mantenimientos')]);
+    if (!canalesEdit) canalesEdit = (await pedir('GET', '/api/sistema/canales')).canales.map((c) => ({ ...c }));
     const ahora = Date.now();
     const estadoDe = (x) => (new Date(x.inicio) > ahora ? 'programado' : !x.regreso || new Date(x.regreso) > ahora ? 'en curso' : 'terminado');
     const local = (d) => { const z = new Date(d); z.setMinutes(z.getMinutes() - z.getTimezoneOffset()); return z.toISOString().slice(0, 16); };
     const lista = [...m.mantenimientos].sort((a, b) => b.inicio.localeCompare(a.inicio));
     el.innerHTML = `
       <div class="dos">
-        <article class="caja"><header><h2>Ahora mismo</h2></header>
-          <p class="sub">Encenderlo muestra "Volvemos pronto" en ese sitio de inmediato. No toca código ni reinicia nada.</p>
-          <ul class="interruptores">${e.sitios.map((s) => `
-            <li><span class="fila-main"><b>${esc(s.dominio)}</b><small>${s.mantenimiento ? 'En mantenimiento' : 'Funcionando normal'}</small></span>
-              <button type="button" class="switch" role="switch" aria-checked="${s.mantenimiento}" data-sitio="${s.id}" aria-label="Mantenimiento de ${esc(s.dominio)}"><i></i></button></li>`).join('')}</ul>
+        <article class="caja"><header><h2>Sitios</h2><small>Encenderlo muestra "Volvemos pronto" al instante</small></header>
+          <ul class="interruptores">${e.sitios.map((x) => `
+            <li><span class="punto ${x.mantenimiento ? 'warn' : x.http < 400 ? 'ok' : 'fail'}"></span>
+              <span class="fila-main"><b>${esc(x.dominio)}</b><small>${x.mantenimiento ? 'En mantenimiento (responde 503 a propósito)' : `Funcionando · responde ${x.http}${x.ms != null ? ` en ${x.ms} ms` : ''}`}</small></span>
+              <button type="button" class="switch" role="switch" aria-checked="${x.mantenimiento}" data-sitio="${x.id}" aria-label="Mantenimiento de ${esc(x.dominio)}"><i></i></button></li>`).join('')}</ul>
         </article>
         <article class="caja"><header><h2>Programar</h2></header>
           <form class="formulario" id="form-mant">
-            <fieldset class="chips"><legend>Sitios</legend>${e.sitios.map((s) => `<label><input type="checkbox" name="sitios" value="${s.id}" ${s.id === 'app' ? 'checked' : ''}><span>${esc(s.dominio)}</span></label>`).join('')}</fieldset>
+            <fieldset class="chips"><legend>Sitios</legend>${e.sitios.map((x) => `<label><input type="checkbox" name="sitios" value="${x.id}" ${x.id === 'app' ? 'checked' : ''}><span>${esc(x.dominio)}</span></label>`).join('')}</fieldset>
             <div class="dos-campos">
               <label class="campo"><span>Empieza</span><input type="datetime-local" name="inicio" required value="${local(ahora + 86400000)}"></label>
               <label class="campo"><span>Regreso estimado</span><input type="datetime-local" name="regreso" value="${local(ahora + 86400000 + 2 * 3600000)}"></label>
@@ -324,46 +309,18 @@
           </form>
         </article>
       </div>
-      <article class="caja"><header><h2>Programados y anteriores</h2></header>
-        ${lista.length ? `<ul class="filas">${lista.map((x) => { const st = estadoDe(x); return `<li><span class="punto ${st === 'en curso' ? 'warn' : st === 'programado' ? 'info' : 'off'}"></span>
-          <span class="fila-main"><b>${(x.sitios || []).map((k) => ({ web: 'Web', app: 'App', admin: 'Admin' }[k] || k)).join(' · ')} · ${fecha(x.inicio)}${x.regreso ? ` → ${fecha(x.regreso)}` : ''}</b><small>${esc(x.mensaje || 'Sin mensaje')}</small></span>
-          <span class="fila-lado"><span class="pill" data-st="${st}">${st}</span>${st === 'programado' ? `<button type="button" class="btn-sec sm" data-accion="cancelar-mant" data-id="${x.id}">Cancelar</button>` : ''}</span></li>`; }).join('')}</ul>`
-          : vacio('No hay mantenimientos programados.')}
-      </article>`;
-  };
-
-  V.nginx = async (el) => {
-    if (fuente === 'sin') { el.innerHTML = sinDatos(); return; }
-    const n = await pedir('GET', '/api/sistema/nginx');
-    const sitios = n.sitios || n.archivos || [];
-    el.innerHTML = `
-      <p class="sub">Los sitios que Nginx tiene configurados en el servidor. Desde aquí solo se miran: activar, desactivar o recargar se hace por SSH (necesita permisos de root).</p>
-      ${sitios.length ? `<ul class="sitios-nginx">${sitios.map((x) => `
-        <li class="caja">
-          <div class="sn-cab">
-            <span class="fila-main"><b class="mono">${esc(x.archivo)}</b><small>${(x.dominios || []).map(esc).join(' · ') || 'Sin dominios'}</small></span>
-            <span class="sn-estado"><span class="punto ${x.habilitado ? 'ok' : 'off'}"></span><span class="sn-txt">${x.habilitado ? 'Habilitado' : 'Deshabilitado'}</span></span>
-          </div>
-          ${x.contenido ? `<details><summary>Ver configuración</summary><pre class="codigo">${esc(x.contenido)}</pre></details>` : ''}
-        </li>`).join('')}</ul>` : vacio('No se encontraron sitios de Nginx.')}`;
-  };
-
-  V.respaldos = async (el) => {
-    if (fuente === 'sin') { el.innerHTML = sinDatos(); return; }
-    const [e, rs] = await Promise.all([pedir('GET', '/api/sistema/estado'), pedir('GET', '/api/sistema/respaldos')]);
-    const u = rs.respaldos[0];
-    el.innerHTML = `
       <div class="dos">
-        <article class="caja"><header><h2>Respaldos de la base</h2><button type="button" class="btn-primario sm" data-accion="respaldar">Respaldar ahora</button></header>
-          <div class="destacado"><small>Último</small><b>${u ? hace(u.fecha) : 'Nunca'}</b><em>${u ? `${fecha(u.fecha)} · ${bytes(u.bytes)} · ${u.segundos} s` : ''}</em></div>
-          <p class="sub">Cada noche a las 3:00. ${esc(rs.destino)}; se guardan ${rs.retencion_dias} días.</p>
-          <ul class="filas compactas">${rs.respaldos.map((x) => `<li><span class="punto ${x.ok ? 'ok' : 'fail'}"></span><span class="fila-main"><b>${fecha(x.fecha)}</b></span><span class="fila-lado mono">${bytes(x.bytes)}</span></li>`).join('')}</ul>
+        <article class="caja"><header><h2>Lo que ve la gente</h2><small>"Estado de los servicios" en la página de mantenimiento · solo informa</small></header>
+          <div id="mant-canales"></div>
         </article>
-        <article class="caja"><header><h2>Certificados HTTPS</h2><small>Let's Encrypt · se renuevan solos</small></header>
-          <ul class="filas">${e.certificados.map((c) => { if (!c.vence) return `<li><span class="punto warn"></span><span class="fila-main"><b>${esc(c.dominio)}</b><small>No se pudo leer</small></span></li>`; const d = dias(c.vence); return `<li><span class="punto ${d <= 7 ? 'fail' : d <= 20 ? 'warn' : 'ok'}"></span><span class="fila-main"><b>${esc(c.dominio)}</b><small>Vence el ${fecha(c.vence, false)}</small></span><span class="fila-lado"><span><b>${d}</b> días</span></span></li>`; }).join('')}</ul>
-          <p class="sub">Certbot intenta renovar 30 días antes. Si alguno baja de 20 días, algo falló en la renovación.</p>
+        <article class="caja"><header><h2>Programados y anteriores</h2></header>
+          ${lista.length ? `<ul class="filas">${lista.map((x) => { const st = estadoDe(x); return `<li><span class="punto ${st === 'en curso' ? 'warn' : st === 'programado' ? 'info' : 'off'}"></span>
+            <span class="fila-main"><b>${(x.sitios || []).map((k) => ({ web: 'Web', app: 'App', admin: 'Admin' }[k] || k)).join(' · ')} · ${fecha(x.inicio)}${x.regreso ? ` → ${fecha(x.regreso)}` : ''}</b><small>${esc(x.mensaje || 'Sin mensaje')}</small></span>
+            <span class="fila-lado"><span class="pill" data-st="${st}">${st}</span>${st === 'programado' ? `<button type="button" class="btn-sec sm" data-accion="cancelar-mant" data-id="${x.id}">Cancelar</button>` : ''}</span></li>`; }).join('')}</ul>`
+            : vacio('No hay mantenimientos programados.')}
         </article>
       </div>`;
+    pintarCanales();
   };
 
   // Correos, teléfonos y redes que muestran la web, los formularios y la página de enlaces
@@ -445,19 +402,11 @@
   };
 
   // ---------------- Navegación ----------------
-  //  Estado = resumen + recursos + canales · Servidor = respaldos y HTTPS + Nginx + seguridad
-  const GRUPOS = { estado: ['resumen', 'recursos', 'canales'], servidor: ['respaldos', 'nginx', 'seguridad'] };
-  const SUBT = { resumen: 'Resumen', recursos: 'Recursos', canales: 'Canales', respaldos: 'Respaldos y HTTPS', nginx: 'Nginx', seguridad: 'Seguridad' };
-  const sub = { estado: 'resumen', servidor: 'respaldos' };
-  for (const [g, partes] of Object.entries(GRUPOS)) {
-    V[g] = async (el) => {
-      el.innerHTML = `<div class="seg sub-tabs" role="tablist" aria-label="Secciones">${partes.map((k) => `<button type="button" role="tab" data-sub="${g}:${k}" aria-selected="${sub[g] === k}">${SUBT[k]}</button>`).join('')}</div><div class="sub-cuerpo"></div>`;
-      await V[sub[g]](el.querySelector('.sub-cuerpo'));
-    };
-  }
+  //  5 secciones. Las direcciones viejas llevan a donde quedó cada cosa.
+  const ANTES = { resumen: 'estado', recursos: 'estado', respaldos: 'estado', servidor: 'estado', nginx: 'estado', canales: 'mantenimiento' };
   let actual = 'estado';
   async function ir(v) {
-    for (const [g, partes] of Object.entries(GRUPOS)) if (v !== g && partes.includes(v)) { sub[g] = v; v = g; }
+    v = ANTES[v] || v;
     if (!V[v] || !document.getElementById(`v-${v}`)) v = 'estado';
     actual = v;
     $$('.vista').forEach((s) => { s.hidden = s.id !== `v-${v}`; });
@@ -476,26 +425,15 @@
     'guardar-canales': async () => {
       $$('[data-canal-texto]').forEach((i) => { canalesEdit[+i.dataset.canalTexto].texto = i.value.trim() || canalesEdit[+i.dataset.canalTexto].texto; });
       await pedir('PUT', '/api/sistema/canales', { canales: canalesEdit });
-      toast('Canales publicados en la página de mantenimiento'); ir('canales');
+      toast('Publicado en la página de mantenimiento'); ir('mantenimiento');
     },
     'cancelar-mant': async (b) => {
       if (!await confirmar('Cancelar mantenimiento', '<p>Se quita de la lista y no se activará.</p>', 'Cancelar mantenimiento', true)) return;
       await pedir('DELETE', `/api/sistema/mantenimientos/${b.dataset.id}`); toast('Mantenimiento cancelado'); ir('mantenimiento');
     },
-    'nginx-probar': async () => {
-      const r = await pedir('POST', '/api/sistema/nginx/probar');
-      const s = $('#nginx-salida'); s.hidden = false; s.textContent = r.salida; s.dataset.ok = r.ok;
-    },
-    'nginx-aplicar': async () => {
-      if (!await confirmar('Probar y aplicar', '<p>Se corre <code>nginx -t</code>. Si pasa, Nginx se recarga sin cortar las conexiones abiertas. Si falla, no se aplica nada.</p>', 'Probar y aplicar')) return;
-      const r = await pedir('POST', '/api/sistema/nginx/aplicar');
-      toast(r.ok ? 'Nginx recargado' : 'La prueba falló: no se aplicó nada', r.ok ? 'ok' : 'error');
-      await ir('nginx');
-      const s = $('#nginx-salida'); s.hidden = false; s.textContent = r.salida; s.dataset.ok = r.ok;
-    },
     respaldar: async (b) => {
       b.disabled = true; b.textContent = 'Respaldando…';
-      await pedir('POST', '/api/sistema/respaldos'); toast('Respaldo listo'); ir('respaldos');
+      await pedir('POST', '/api/sistema/respaldos'); toast('Respaldo listo'); ir('estado');
     },
     'copiar-enlace': async (b) => {
       try { await navigator.clipboard.writeText(b.dataset.url); toast('Enlace copiado'); }
@@ -514,12 +452,10 @@
   document.addEventListener('click', async (ev) => {
     const a = ev.target.closest('[data-accion]');
     if (a) { ev.preventDefault(); try { await acciones[a.dataset.accion](a); } catch (err) { toast(err.message, 'error'); } return; }
-    const sb = ev.target.closest('[data-sub]');
-    if (sb) { const [g, k] = sb.dataset.sub.split(':'); sub[g] = k; ir(g); return; }
     const rg = ev.target.closest('[data-rango]');
-    if (rg) { rango = rg.dataset.rango; ir('recursos'); return; }
+    if (rg) { rango = rg.dataset.rango; ir('estado'); return; }
     const ce = ev.target.closest('[data-canal][data-est]');
-    if (ce) { canalesEdit[+ce.dataset.canal].estado = ce.dataset.est; $$('[data-canal-texto]').forEach((i) => { canalesEdit[+i.dataset.canalTexto].texto = i.value; }); V.canales($('#v-canales')); return; }
+    if (ce) { canalesEdit[+ce.dataset.canal].estado = ce.dataset.est; $$('[data-canal-texto]').forEach((i) => { canalesEdit[+i.dataset.canalTexto].texto = i.value; }); pintarCanales(); return; }
     const tm = ev.target.closest('button[data-tema]');
     if (tm) { localStorage.setItem('loentrego-sistema-tema', tm.dataset.tema); document.documentElement.dataset.tema = tm.dataset.tema; marcarTema(); return; }
     const sw = ev.target.closest('[data-sitio]');
@@ -531,14 +467,6 @@
         activar ? 'Poner en mantenimiento' : 'Quitar mantenimiento', activar)) return;
       try { await pedir('PUT', `/api/sistema/sitios/${sw.dataset.sitio}/mantenimiento`, { activo: activar }); toast(activar ? `${dom} en mantenimiento` : `${dom} funcionando`); ir('mantenimiento'); } catch (err) { toast(err.message, 'error'); }
       return;
-    }
-    const ng = ev.target.closest('[data-nginx]');
-    if (ng) {
-      const hab = ng.getAttribute('aria-checked') !== 'true';
-      const txt = hab ? `<p>Se enlaza <code>${esc(ng.dataset.nginx)}</code> en <code>sites-enabled</code>. No se aplica hasta "Probar y aplicar".</p>`
-        : `<p>Se quita <code>${esc(ng.dataset.nginx)}</code> de <code>sites-enabled</code>. Al aplicar, sus dominios dejan de responder.</p>${ng.dataset.nginx === 'loentrego.conf' ? '<p class="rojo"><b>Ojo:</b> este archivo sirve la web, la app y el panel. Desactivarlo deja todo fuera de línea.</p>' : ''}`;
-      if (!await confirmar(hab ? 'Habilitar sitio' : 'Deshabilitar sitio', txt, hab ? 'Habilitar' : 'Deshabilitar', !hab)) return;
-      try { await pedir('PUT', `/api/sistema/nginx/${encodeURIComponent(ng.dataset.nginx)}`, { habilitado: hab }); ir('nginx'); } catch (err) { toast(err.message, 'error'); }
     }
   });
 
@@ -598,9 +526,8 @@
     setInterval(() => {
       if (fuente === 'sin' || document.hidden) return;
       if (fuente === 'ejemplo') Ejemplo.tic();
-      const c = $('#v-estado .sub-cuerpo');
-      if (actual === 'estado' && c && (sub.estado === 'resumen' || (sub.estado === 'recursos' && rango === '5m'))) V[sub.estado](c).catch(() => {});
-    }, 5000);
+      if (actual === 'estado' && rango === '5m' && !document.querySelector('.modal[open], dialog[open]')) V.estado($('#v-estado')).catch(() => {});
+    }, 10000);
   }
   arrancar();
 })();

@@ -1753,3 +1753,9 @@ body[data-vista="mapa"] .topbar .account { position: absolute; right: 0; top: 50
 .pas-guia label { flex: 1 1 auto; min-width: 0; }
 .pas-guia .input { width: 100%; min-width: 0; }
 .pas-guia .btn-ghost { flex: 0 0 auto; width: auto; padding: 10px 14px; }
+
+/* 5 métricas: 3 arriba y 2 abajo, sin huecos */
+.st-datos-5 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.st-datos-5 > * { grid-column: span 2; }
+.st-datos-5 > :nth-child(n+4) { grid-column: span 3; }
+@media (max-width: 420px) { .st-datos-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .st-datos-5 > *, .st-datos-5 > :nth-child(n+4) { grid-column: auto; } .st-datos-5 > :last-child { grid-column: 1 / -1; } }
