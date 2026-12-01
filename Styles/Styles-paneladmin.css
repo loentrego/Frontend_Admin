@@ -1604,3 +1604,41 @@ body[data-vista="mapa"] .topbar .account { position: absolute; right: 0; top: 50
 .mz-herr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
 .mz-herr button[disabled] { opacity: .45; cursor: default; }
 .mz-tip-puntos { margin: 8px 0 2px; font-size: .75rem; line-height: 1.4; color: var(--muted); }
+
+/* ===== Cuentas: una fila (tipo · periodo · añadir) ===== */
+.cu-cabeza .cu-fila { flex-wrap: wrap; row-gap: 10px; }
+.cu-periodo-mini { flex-direction: column; align-items: flex-start; gap: 4px; margin: 0 auto; }
+.cu-periodo-mini .cu-periodo-txt { font-size: .6875rem; letter-spacing: .06em; text-transform: uppercase; padding-left: 4px; }
+.cu-periodo-mini .seg button { padding: 6px 11px; }
+.cu-fila-2 { display: none; }
+.cu-invitar { position: relative; border-style: solid; padding: 5px 5px 5px 12px; gap: 6px; }
+.cu-inv-txt b { font-size: .8125rem; color: var(--muted); }
+.cu-inv-ver { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--border); }
+.cu-inv-ver svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+/* el cuadrito de enlaces: flota, no empuja nada hacia abajo y se desplaza por dentro */
+.cu-enlaces { position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; width: 300px; padding: 10px; border-radius: 14px;
+  background: var(--bg-panel); border: 1px solid var(--border-strong, var(--border)); box-shadow: 0 18px 40px -12px rgba(18, 9, 46, .45); }
+.cu-enl-tit { margin: 0 0 6px; font-size: .75rem; font-weight: 700; }
+.cu-enl-tit small { font-weight: 500; color: var(--muted); }
+.cu-enl-lista { list-style: none; margin: 0; padding: 0; max-height: 216px; overflow-y: auto; display: grid; gap: 4px; }
+.enl { display: grid; grid-template-columns: auto 1fr auto auto auto; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 9px; background: rgba(127, 120, 180, .08); }
+.enl-tipo { font-size: .625rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; padding: 3px 6px; border-radius: 6px; color: #12092E; background: var(--cielo); }
+.enl-tipo[data-type="comercio"] { background: var(--ambar); }
+.enl-cod { font-size: .75rem; color: var(--text); }
+.enl-vence { font-size: .6875rem; color: var(--muted); }
+.enl-btn { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; color: var(--muted); font-size: 1rem; }
+.enl-btn:hover { background: rgba(127, 120, 180, .16); color: var(--text); }
+.enl-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.enl-btn[data-ok] { color: var(--lima); }
+.enl-x:hover { color: var(--coral, #FF6B83); }
+.enl-sin { cursor: default; }
+.enl-vacio { font-size: .75rem; color: var(--muted); padding: 6px; }
+@media (max-width: 900px) { .cu-periodo-mini { margin: 0; width: 100%; } .cu-enlaces { left: 0; right: auto; width: min(300px, 100%); } }
+/* Repartidores hoy: quieto si caben, carrusel solo cuando superan el alto */
+.corredor:not(.mueve) { -webkit-mask: none; mask: none; }
+.corredor:not(.mueve) > ul, .corredor:not(.mueve) > ol { animation: none; }
+.cu-cabeza { position: relative; z-index: 20; }
+.cu-periodo-mini .cu-periodo-txt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.cu-periodo-mini .seg button { padding: 6px 9px; font-size: .8125rem; }
+.cu-cabeza .cu-fila { flex-wrap: nowrap; }
+@media (max-width: 1100px) { .cu-cabeza .cu-fila { flex-wrap: wrap; } }

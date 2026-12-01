@@ -243,11 +243,17 @@
         <span class="rt-side"><b>${done}/${mine.length}</b><small>${money(cash)}</small></span>
       </li>`;
     }).join('');
-    $('#riders-today').innerHTML = filasRep
-      ? filasRep + filasRep.replace(/<li class="rt-row">/g, '<li class="rt-row" aria-hidden="true">')
-      : '<li class="rt-vacio">Aún no hay repartidores. Añádelos desde Cuentas → Añadir.</li>';
-
-    $$('.corredor').forEach((c) => { const n = c.firstElementChild.children.length / 2; c.style.setProperty('--dur', `${Math.max(14, n * 3.2)}s`); });
+    const lista = $('#riders-today'), corr = lista.parentElement;
+    lista.innerHTML = filasRep || '<li class="rt-vacio">Aún no hay repartidores. Añádelos desde Cuentas → Añadir.</li>';
+    corr.classList.remove('mueve');
+    requestAnimationFrame(() => {
+      // solo se mueve si la lista es más alta que el recuadro; entonces se duplica para que el giro no tenga cortes
+      if (filasRep && !lista.querySelector('[aria-hidden="true"]') && lista.scrollHeight > corr.clientHeight + 2) {
+        lista.insertAdjacentHTML('beforeend', filasRep.replace(/<li class="rt-row">/g, '<li class="rt-row" aria-hidden="true">'));
+        corr.style.setProperty('--dur', `${Math.max(14, RIDERS.length * 3.2)}s`);
+        corr.classList.add('mueve');
+      }
+    });
     renderSolicitudes();
   }
 
@@ -551,6 +557,14 @@
   const ESTADO_CUENTA = { activo: 'Activo', pausado: 'Pausado', retirado: 'Retirado' };
   const fechaLarga = (iso) => (iso ? new Date(iso).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' }) : '—');
   const fila = (dt, dd, ancho = false) => `<div${ancho ? ' class="ancho"' : ''}><dt>${dt}</dt><dd>${dd || '—'}</dd></div>`;
+  // Si un dato corto queda solo en su fila (antes de uno ancho o al final), se estira: así no quedan huecos
+  const sinHuecos = (html) => {
+    const t = document.createElement('template'); t.innerHTML = html.trim();
+    const dl = t.content.firstElementChild; let sueltos = [];
+    [...dl.children].forEach((d) => { if (d.classList.contains('ancho')) { if (sueltos.length % 2) sueltos[sueltos.length - 1].classList.add('ancho'); sueltos = []; } else sueltos.push(d); });
+    if (sueltos.length % 2) sueltos[sueltos.length - 1].classList.add('ancho');
+    return dl.outerHTML;
+  };
   const estadoTxt = (e) => `<span class="estado-${esc(e)}">● ${ESTADO_CUENTA[e] || esc(e)}</span>`;
   const tel = (v) => (v ? `<a href="tel:+57${esc(String(v).replace(/\D/g, ''))}">${phone(v)}</a>` : '');
   const mail = (v) => (v ? `<a href="mailto:${esc(v)}">${esc(v)}</a>` : '');
@@ -560,25 +574,21 @@
       <button type="button" data-action="ficha" data-id="${esc(id)}" data-ver="datos" aria-pressed="${verDatos}">Datos</button></div>`;
   }
   function fichaRepartidor(r) {
-    return `<dl class="st-ficha">
+    return sinHuecos(`<dl class="st-ficha">
       ${fila('Estado', estadoTxt(r.estado))}
       ${fila('Cédula', esc(r.documento))}
       ${fila('Celular', tel(r.celular))}
       ${fila('Correo', mail(r.correo), true)}
       ${fila('Contacto de emergencia', r.contacto_emergencia_nombre ? `${esc(r.contacto_emergencia_nombre)} · ${tel(r.contacto_emergencia_celular)}` : '', true)}
-    </dl>`;
+    </dl>`);
   }
   function fichaComercio(c) {
-    return `<dl class="st-ficha">
+    return sinHuecos(`<dl class="st-ficha">
       ${fila('Estado', estadoTxt(c.estado))}
-      ${fila('Tipo', esc(TIPOS_COMERCIO[c.categoria] || c.categoria))}
       ${fila('Celular', tel(c.celular))}
       ${fila('Dirección de recogida', esc(c.direccion) + (c.detalle ? ' · ' + esc(c.detalle) : ''), true)}
-      ${fila('Localidad', esc(c.localidad || ''))}
-      ${fila('UPZ', esc(c.upz || ''))}
       ${fila('Correo', mail(c.correo), true)}
-      ${fila('Lo atiende', c.contacto ? esc(c.contacto) + (c.logistica ? ' · ' + esc(c.logistica) : '') : '')}
-    </dl>`;
+    </dl>`);
   }
   function renderCuentas() {
     $$('[data-cuenta]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cuenta === cuentaTipo)));
@@ -659,14 +669,15 @@
   }
   function renderEnlacesApi() {
     marcarEnlaces(ENLACES.length);
-    $('#links').innerHTML = ENLACES.length ? ENLACES.map((l) => `<li class="link-row">
-        <span class="badge" data-type="${l.rol}">${l.rol === 'repartidor' ? 'Repartidor' : 'Comercio'}</span>
-        ${l.url ? `<code class="link-url" title="${esc(l.url)}">${esc(l.url)}</code>` : `<span class="link-url">${esc(l.nota || 'Sin nota')} · <small>el enlace solo se puede copiar al crearlo</small></span>`}
-        <span class="link-meta">Vence ${fmtDate(l.vence)}</span>
-        <span class="pill" data-tono="ok">Sin usar</span>
-        ${l.url ? `<button type="button" class="btn-sm" data-action="copy-link" data-url="${esc(l.url)}">Copiar</button>` : ''}
-        <button type="button" class="btn-sm danger" data-action="delete-link" data-id="${l.id}" aria-label="Anular enlace">Anular</button>
-      </li>`).join('') : '<li class="empty"><span class="isotipo"></span><p>No hay enlaces sin usar. Los que ya se usaron o vencieron desaparecen solos.</p></li>';
+    const codigo = (l) => { const t = l.url ? new URL(l.url).searchParams.get('t') || '' : String(l.id); return t.replace(/[^a-z0-9]/gi, '').slice(-5).toUpperCase(); };
+    const resta = (iso) => { const h = Math.max(0, Math.round((new Date(iso) - Date.now()) / 3600000)); return h >= 1 ? `${h} h` : 'menos de 1 h'; };
+    $('#links').innerHTML = ENLACES.length ? ENLACES.map((l) => `<li class="enl" title="${l.url ? esc(l.url) : 'Este enlace solo se pudo copiar al crearlo'}">
+        <span class="enl-tipo" data-type="${l.rol}">${l.rol === 'repartidor' ? 'Rep' : 'Com'}</span>
+        <code class="enl-cod">#${esc(codigo(l))}</code>
+        <span class="enl-vence">${resta(l.vence)}</span>
+        ${l.url ? `<button type="button" class="enl-btn" data-action="copy-link" data-icono data-url="${esc(l.url)}" aria-label="Copiar enlace"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>` : '<span class="enl-btn enl-sin" title="Solo se pudo copiar al crearlo">—</span>'}
+        <button type="button" class="enl-btn enl-x" data-action="delete-link" data-id="${l.id}" aria-label="Anular enlace">×</button>
+      </li>`).join('') : '<li class="enl-vacio">No hay enlaces sin usar.</li>';
   }
   async function cargarEnlaces() {
     const conUrl = new Map(ENLACES.filter((l) => l.url).map((l) => [l.id, l.url]));
@@ -935,9 +946,10 @@
     filter: (el) => { filtro = el.dataset.filter; renderPedidos(); },
     'gen-link': (el) => generateLink(el.dataset.type),
     'copy-link': async (el) => {
-      try { await navigator.clipboard.writeText(el.dataset.url); el.textContent = 'Copiado'; el.dataset.ok = ''; }
-      catch { el.textContent = 'No se pudo'; }
-      setTimeout(() => { el.textContent = 'Copiar'; delete el.dataset.ok; }, 1600);
+      const icono = el.hasAttribute('data-icono');
+      try { await navigator.clipboard.writeText(el.dataset.url); if (!icono) el.textContent = 'Copiado'; el.dataset.ok = ''; if (icono) toast('Enlace copiado'); }
+      catch { if (!icono) el.textContent = 'No se pudo'; else toast('No se pudo copiar', 'error'); }
+      setTimeout(() => { if (!icono) el.textContent = 'Copiar'; delete el.dataset.ok; }, 1600);
     },
     'delete-link': (el) => {
       if (API) {
@@ -1052,6 +1064,8 @@
     $('#search').addEventListener('focus', buscar);
     aplicarTema(localStorage.getItem('loentrego-admin-tema') || 'auto');
     window.addEventListener('hashchange', () => go(location.hash.slice(1), { push: false }));
+    document.addEventListener('click', (e) => { if (verEnlaces && !e.target.closest('.cu-invitar')) { verEnlaces = false; marcarEnlaces(API ? ENLACES.length : loadLinks().length); } });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && verEnlaces) { verEnlaces = false; marcarEnlaces(API ? ENLACES.length : loadLinks().length); } });
     document.addEventListener('click', (e) => { const b = e.target.closest('[data-pl]'); if (b && b.dataset.pl !== view) go(b.dataset.pl); });
     go(location.hash.slice(1) || 'resumen', { push: false });
     LESesion.mostrar();
