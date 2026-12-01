@@ -1693,3 +1693,15 @@ body[data-vista="mapa"] .topbar .account { position: absolute; right: 0; top: 50
   .cu-cabeza .cu-tipo button { padding: 8px 12px; }
   .cu-cabeza .cu-fila { gap: 8px; }
 }
+/* Cuentas en tableta y celular: filas ordenadas, nada se sale */
+@media (max-width: 900px) {
+  .cu-cabeza .cu-fila { flex-wrap: wrap; }
+  .cu-der { width: 100%; flex-wrap: wrap; justify-content: space-between; margin-left: 0; gap: 8px; }
+}
+@media (max-width: 600px) {
+  .cu-cabeza .cu-tipo { width: 100%; }
+  .cu-cabeza .cu-tipo button { flex: 1; justify-content: center; }
+  .cu-der .cu-invitar { flex: 1 1 100%; justify-content: space-between; }
+  .cu-der .cu-inv-btn { flex: 1; text-align: center; }
+  .cu-enlaces { left: auto; right: 0; width: min(300px, calc(100vw - 32px)); }
+}
