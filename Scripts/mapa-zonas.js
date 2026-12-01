@@ -255,8 +255,10 @@
     '#FF9F6E', '#9BE38A', '#9F7BFF', '#FF7A9C', '#2FD3A8', '#F2C14E', '#7FB0FF', '#F7A6D4', '#B5DB2E', '#8C6BFF',
     '#FFC1A1', '#6FE3E3', '#D6A8FF', '#FFE08A', '#4FA3FF', '#A8EFC9', '#FF9E9E', '#C6B6FF', '#E8F08A', '#9AD0F5', '#FFAEC2'];
   // k de 0 a 1: celeste suave → lima → ámbar → coral
-  // Recogida y entrega se pintan con escalas distintas: ámbar (recoger en el comercio) y azul (llevar al cliente)
-  const ESCALAS = { recogida: [[255, 236, 179], [255, 200, 87], [255, 150, 40], [214, 90, 0]], entrega: [[196, 232, 255], [120, 190, 255], [60, 130, 245], [40, 60, 200]] };
+  // Recogida y entrega se pintan con escalas distintas: verde azulado (recoger en el comercio) y amarillo → naranja → rojo
+  // (llevar al cliente). Los no entregados (vuelven a despacharse) tienen su propio color, único: fucsia (NO_ENTREGADO).
+  const ESCALAS = { recogida: [[196, 243, 230], [95, 214, 190], [20, 160, 150], [0, 96, 110]], entrega: [[255, 226, 140], [255, 170, 60], [245, 100, 30], [200, 30, 30]] };
+  const NO_ENTREGADO = '#E6007E';
   function colorCalor(k) {
     const pasos = ESCALAS[typeof modoOp === 'undefined' ? 'entrega' : modoOp] || ESCALAS.entrega;
     const x = Math.max(0, Math.min(1, k)) * (pasos.length - 1), i = Math.min(pasos.length - 2, Math.floor(x)), f = x - i;
@@ -843,6 +845,24 @@ COMMIT;
     ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x - w / 2, y - 11, w, 22, 11); else ctx.rect(x - w / 2, y - 11, w, 22); ctx.fill();
     if (punto) { ctx.fillStyle = punto; ctx.beginPath(); ctx.arc(x - w / 2 + 11, y, 4, 0, 7); ctx.fill(); }
     ctx.fillStyle = color; ctx.fillText(texto, x + (punto ? 5 : 0), y + 0.5);
+    return w;
+  }
+  // Pin de no entregados: fucsia (color único), con el número; la punta marca el lugar. Va encima de todo.
+  function pinNoEntregado(n, x, y) {
+    ctx.save();
+    ctx.font = `800 11px ${FUENTE_UI}`;
+    const t = String(n), r = Math.max(12, ctx.measureText(t).width / 2 + 7), cy = y - r - 9;
+    ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
+    ctx.fillStyle = '#E6007E';
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x - r * 0.62, cy + r * 0.72);
+    ctx.arc(x, cy, r, Math.PI * 0.78, Math.PI * 0.22);
+    ctx.closePath(); ctx.fill();
+    ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t, x, cy + 0.5);
+    ctx.restore();
   }
 
   function cuadro() {
@@ -900,6 +920,7 @@ COMMIT;
     // nombres
     if (capas.localidades && nombres && tipo !== 'areas') {   // al editar áreas mandan sus etiquetas
       ctx.font = `600 ${fs}px ${FUENTE_UI}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      var pines = [];
       territorio.forEach((z, i) => {
         const sel = tipo === 'localidades' && i === elegida;
         if (z.tipo === 'rural' && !sel) return;
@@ -916,12 +937,15 @@ COMMIT;
         const [x, y] = aPx(...pe);
         if (x < -80 || y < -20 || x > W + 80 || y > H + 20) return;
         const corto = z.nombre.replace(/^(Funza|Soacha) · /, '').replace(/^Comuna (\d) · /, 'C$1 · ').split(' · ')[0];
-        if (!sel && (zoom < 1.6 && areaKm2(z) < 6 || W < 640 && zoom < 2.2)) return;   // nombres chicos (o en pantallas chicas) solo al acercar
         const cc = despacho() ? (CONTEOS.get(z.id) || {}) : {};
-        const n = cc.total || 0, re = cc.reintentos || 0;
-        // reintentos: se marcan con ↻ y un punto rojo (vuelven a enrutarse)
-        etiqueta(n ? `${corto} · ${n}${re ? ` · ↻${re}` : ''}` : corto, x, y, T().etiFondo, T().etiTexto, re ? '#FF6B83' : undefined);
+        const n = cc.total || 0, re = modoOp === 'entrega' ? (cc.reintentos || 0) : 0;
+        const chico = !sel && (zoom < 1.6 && areaKm2(z) < 6 || W < 640 && zoom < 2.2);   // nombres chicos (o en pantallas chicas) solo al acercar
+        // no entregados: pin fucsia encima del mapa (no cambia el color del polígono), se pinta al final
+        if (re) pines.push([re, x, chico ? y : y - 14]);
+        if (chico) return;
+        etiqueta(n ? `${corto} · ${n}` : corto, x, y, T().etiFondo, T().etiTexto);
       });
+      pines.forEach(([n, x, y]) => pinNoEntregado(n, x, y));
     }
     if (tipo === 'areas') {
       ctx.font = `700 ${fs}px ${FUENTE_UI}`;
@@ -1078,14 +1102,16 @@ COMMIT;
     $('#mz-lista-sub').textContent = 'pedidos ' + textoPeriodo();
     if (!capas.localidades) { box.innerHTML = '<li class="mz-vacio">Prende Localidades o UPZ para ver y repartir los pedidos.</li>'; return; }
     const st = territorio.map(statsLocalidad);
-    const orden = territorio.map((_, i) => i).filter((i) => st[i].pedidos || st[i].abiertos).sort((x, y) => st[y].sinAsignar - st[x].sinAsignar || st[y].pedidos - st[x].pedidos);
+    const orden = territorio.map((_, i) => i).filter((i) => st[i].pedidos || st[i].abiertos).sort((x, y) => ((CONTEOS.get(territorio[y].id) || {}).reintentos || 0) * (modoOp === 'entrega') - ((CONTEOS.get(territorio[x].id) || {}).reintentos || 0) * (modoOp === 'entrega') || st[y].sinAsignar - st[x].sinAsignar || st[y].pedidos - st[x].pedidos);
     const max = Math.max(1, ...st.map((x) => x.pedidos));
     const sinAsignar = st.reduce((n, x) => n + x.sinAsignar, 0);
-    box.innerHTML = (sinAsignar ? `<li class="mz-sep"><b>${fmt(sinAsignar)} pedido${sinAsignar === 1 ? '' : 's'} sin ${modoOp === 'recogida' ? 'quién los recoja' : 'quién los entregue'}</b><small>elige una para repartir</small></li>` : '')
+    const reTot = modoOp === 'entrega' ? territorio.reduce((n, t) => n + ((CONTEOS.get(t.id) || {}).reintentos || 0), 0) : 0;
+    box.innerHTML = (reTot ? `<li class="mz-sep mz-noent"><b><i class="mz-cuadrito" aria-hidden="true"></i>${fmt(reTot)} no entregado${reTot === 1 ? '' : 's'} para volver a despachar</b><small>el pin fucsia en el mapa los ubica</small></li>` : '')
+      + (sinAsignar ? `<li class="mz-sep"><b>${fmt(sinAsignar)} pedido${sinAsignar === 1 ? '' : 's'} sin ${modoOp === 'recogida' ? 'quién los recoja' : 'quién los entregue'}</b><small>elige una para repartir</small></li>` : '')
       + (orden.length ? orden.map((i) => {
         const t = territorio[i], s2 = st[i], act = tipo === 'localidades' && elegida === i;
         return `<li><button type="button" class="mz-fila${act ? ' activa' : ''}" data-mz-loc="${i}" aria-pressed="${act}">
-          <span class="mz-fila-top"><b>${esc(t.nombre)}</b>${s2.sinAsignar ? `<span class="mz-nivel" data-nivel="caliente">${fmt(s2.sinAsignar)} sin asignar</span>` : (s2.abiertos ? '<span class="mz-nivel" data-nivel="tranquila">Asignados</span>' : '')}</span>
+          <span class="mz-fila-top"><b>${esc(t.nombre)}</b>${modoOp === 'entrega' && (CONTEOS.get(t.id) || {}).reintentos ? `<span class="mz-noent-pill">${(CONTEOS.get(t.id) || {}).reintentos} no entregado${(CONTEOS.get(t.id) || {}).reintentos === 1 ? '' : 's'}</span>` : ''}${s2.sinAsignar ? `<span class="mz-nivel" data-nivel="caliente">${fmt(s2.sinAsignar)} sin asignar</span>` : (s2.abiertos ? '<span class="mz-nivel" data-nivel="tranquila">Asignados</span>' : '')}</span>
           <span class="mz-barra"><i style="--w:${(s2.pedidos / max) * 100}%;--c:${colorCalor(s2.pedidos / max)}"></i></span>
           <span class="mz-fila-datos"><span>${fmt(s2.pedidos)} pedidos ${textoPeriodo()}</span><span>${fmt(s2.abiertos)} abiertos</span></span>
         </button></li>`;
@@ -1121,7 +1147,7 @@ COMMIT;
         <div class="mz-acciones"><button type="button" class="mz-btn-lima" data-dsp-accion="repartir" ${ids.length ? '' : 'disabled'}>Repartir ${fmt(ped.length)} pedido${ped.length === 1 ? '' : 's'}</button></div>`;
     } else {
       cuerpo = `<p class="dsp-ayuda">Elige quién ${modoOp === 'recogida' ? 'recoge' : 'entrega'} cada pedido.</p>
-        <ul class="dsp-lista">${ped.map((p) => `<li><span class="dsp-ped"><b>${esc(modoOp === 'recogida' ? p.comercio : p.destinatario_nombre)}</b><small>${esc(modoOp === 'recogida' ? p.comercio_direccion : p.direccion)} · ${esc(guiaB(p.codigo))}</small></span>
+        <ul class="dsp-lista">${ped.map((p) => `<li${p.reintentos ? ' class="dsp-noent"' : ''}><span class="dsp-ped"><b>${p.reintentos ? `<i class="mz-cuadrito" title="No entregado · intento ${p.reintentos + 1}"></i>` : ''}${esc(modoOp === 'recogida' ? p.comercio : p.destinatario_nombre)}</b><small>${esc(modoOp === 'recogida' ? p.comercio_direccion : p.direccion)} · ${esc(guiaB(p.codigo))}</small></span>
           <select class="select dsp-sel" data-dsp-pedido="${esc(p.id)}"><option value="">Sin asignar</option>${reps.map((r) => `<option value="${esc(r.id)}"${actual(p) === r.id ? ' selected' : ''}>${esc(r.nombre)}</option>`).join('')}</select></li>`).join('')}</ul>
         <div class="mz-acciones"><button type="button" class="mz-btn-lima" data-dsp-accion="guardar" ${dsp.cambios.size ? '' : 'disabled'}>Guardar ${dsp.cambios.size ? `(${dsp.cambios.size})` : ''}</button></div>`;
     }

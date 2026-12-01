@@ -725,30 +725,26 @@
     }).join('');
   }
 
-  // ---------- Bodega: escanear al repartidor y un toque ----------
+  // ---------- Bodega: escanear al repartidor con el lector y un toque ----------
   //  Recibir lo que trae de los comercios · entregarle lo que va a repartir · recibir sus devoluciones.
-  let bodegaCodigo = '', pararCamara = null;
+  //  El lector USB escribe el código (6 números) y da Enter. Se verifica una vez y queda un pase de 20 min:
+  //  la casilla se limpia y queda lista para el siguiente repartidor.
+  let bodegaPase = '';
+  const foco = () => setTimeout(() => { const i = $('#bo-codigo'); if (i) { i.value = ''; i.focus(); } }, 30);
   function abrirBodega() {
     const ov = $('#bo-ov'); if (!ov) return;
-    ov.hidden = false;
-    const cam = $('#bo-camara'); if (cam) cam.hidden = !window.LEEscaner?.disponible();
-    setTimeout(() => { $('#bo-codigo')?.focus(); $('#bo-codigo')?.select(); }, 50);
+    ov.hidden = false; bodegaPase = ''; $('#bo-resultado').innerHTML = ''; foco();
   }
-  function cerrarBodega() { cerrarCamaraBodega(); const ov = $('#bo-ov'); if (ov) ov.hidden = true; }
+  function cerrarBodega() { const ov = $('#bo-ov'); if (ov) ov.hidden = true; }
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#bo-ov') && !$('#bo-ov').hidden) cerrarBodega(); });
   document.addEventListener('click', (e) => { if (e.target.id === 'bo-ov') cerrarBodega(); });
-  function cerrarCamaraBodega() { if (pararCamara) { pararCamara(); pararCamara = null; } const e = $('#bo-escaner'); if (e) e.hidden = true; }
-  async function camaraBodega() {
-    const caja = $('#bo-escaner'); caja.hidden = false;
-    try { pararCamara = await LEEscaner.escanear(caja.querySelector('video'), (t) => { caja.hidden = true; pararCamara = null; $('#bo-codigo').value = t; buscarBodega(t); }); }
-    catch (e) { caja.hidden = true; toast(e.message, 'error'); }
-  }
-  async function buscarBodega(codigo) {
+  async function buscarBodega({ codigo, pase }) {
     const box = $('#bo-resultado');
-    box.innerHTML = '<p class="muted">Buscando…</p>';
+    if (codigo) box.innerHTML = '<p class="muted">Buscando…</p>';
     try {
-      const r = await LESesion.pedir('GET', `/api/bodega/repartidor?codigo=${encodeURIComponent(codigo)}`);
-      bodegaCodigo = codigo;
+      const q = pase ? `pase=${encodeURIComponent(pase)}` : `codigo=${encodeURIComponent(codigo)}`;
+      const r = await LESesion.pedir('GET', `/api/bodega/repartidor?${q}`);
+      bodegaPase = r.pase;
       const acc = [
         ['recibir', r.recibir, 'Recibir', 'pedido', 'que trae de los comercios', 'cielo'],
         ['entregar', r.entregar, 'Entregar', 'pedido', 'para repartir', 'lima'],
@@ -757,25 +753,26 @@
       const plural = (n, w) => `${n} ${w}${n === 1 ? '' : w.endsWith('n') ? 'es' : 's'}`;
       box.innerHTML = `
         <div class="bo-rep"><span class="avatar lg rep">${initials(r.repartidor.nombre)}</span>
-          <span><b>${esc(r.repartidor.nombre)}</b><small>C.C. ${esc(r.repartidor.documento)}</small></span></div>
+          <span><b>${esc(r.repartidor.nombre)}</b><small><span class="bo-ok">✓ Código verificado</span></small></span></div>
         ${acc.length ? `<div class="bo-acciones">${acc.map(([k, n, verbo, w, txt, tono]) => `
           <button type="button" class="bo-btn" data-tono="${tono}" data-action="bodega-hacer" data-que="${k}">
-            <b>${verbo} ${plural(n, w)}</b><small>${txt}</small></button>`).join('')}</div>`
+            <span class="bo-num">${n}</span><span><b>${verbo} ${plural(n, w).replace(/^\d+ /, '')}</b><small>${txt}</small></span></button>`).join('')}</div>`
           : `<p class="bo-nada">No hay nada para hacer con ${esc(r.repartidor.nombre.split(' ')[0])} ahora.${r.por_llegar ? ` Tiene ${r.por_llegar} pedido${r.por_llegar === 1 ? '' : 's'} para repartir que aún no llegan a bodega.` : ''}</p>`}
-        ${acc.length && r.por_llegar ? `<p class="muted">Ojo: ${r.por_llegar} pedido${r.por_llegar === 1 ? '' : 's'} suyo${r.por_llegar === 1 ? '' : 's'} para repartir aún no llega${r.por_llegar === 1 ? '' : 'n'} a bodega.</p>` : ''}`;
-    } catch (e) { box.innerHTML = `<p class="bo-error">${esc(e.message)}</p>`; }
+        ${acc.length && r.por_llegar ? `<p class="bo-ojo">Ojo: ${r.por_llegar} pedido${r.por_llegar === 1 ? '' : 's'} suyo${r.por_llegar === 1 ? '' : 's'} para repartir aún no llega${r.por_llegar === 1 ? '' : 'n'} a bodega.</p>` : ''}`;
+    } catch (e) { bodegaPase = ''; box.innerHTML = `<p class="bo-error">${esc(e.message)}</p>`; }
+    foco();
   }
   async function hacerBodega(btn) {
     btn.disabled = true;
     const que = btn.dataset.que;
     try {
-      const r = await LESesion.pedir('POST', `/api/bodega/${que}`, { codigo: bodegaCodigo });
+      const r = await LESesion.pedir('POST', `/api/bodega/${que}`, { pase: bodegaPase });
       toast(`${{ recibir: 'Recibidos', entregar: 'Entregados', devoluciones: 'Devoluciones recibidas' }[que]}: ${r.n} · ${r.repartidor.nombre.split(' ')[0]}`);
       cargarPedidos().catch(() => {});
-      buscarBodega(bodegaCodigo);
-    } catch (e) { btn.disabled = false; toast(e.message, 'error'); }
+      buscarBodega({ pase: bodegaPase });
+    } catch (e) { btn.disabled = false; toast(e.message, 'error'); foco(); }
   }
-  document.addEventListener('submit', (e) => { if (e.target.id === 'bo-form') { e.preventDefault(); const v = $('#bo-codigo').value.trim(); if (v) buscarBodega(v); } });
+  document.addEventListener('submit', (e) => { if (e.target.id === 'bo-form') { e.preventDefault(); const v = $('#bo-codigo').value.trim(); if (v) buscarBodega({ codigo: v }); } });
 
   // ---------- Enlaces de registro ----------
   const LINKS_KEY = 'loentrego-admin-links';
@@ -1047,7 +1044,6 @@
       saveSol(loadSol().map((x) => (x.id === el.dataset.id ? { ...x, estado: est } : x))); renderSolicitudes(); toast(`Solicitud ${txt}`); },
     'ver-novedades': (el) => abrirNovedades(el.dataset.tipo, el.dataset.id, el.dataset.nombre),
     'cerrar-novedades': () => cerrarNovedades(),
-    'bodega-camara': () => camaraBodega(),
     'bodega-abrir': () => abrirBodega(),
     'bodega-cerrar': () => cerrarBodega(),
     'bodega-hacer': (el) => hacerBodega(el),

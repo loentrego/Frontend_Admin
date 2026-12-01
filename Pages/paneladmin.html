@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../Styles/Styles-paneladmin.css?v=71">
+<link rel="stylesheet" href="../Styles/Styles-paneladmin.css?v=73">
 <script>(function(){var t=localStorage.getItem('loentrego-admin-tema')||'auto';document.documentElement.dataset.tema=t;})();</script>
 <script src="../Scripts/sesion.js?v=5"></script>
 <script>window.LEYo = LESesion.proteger({ mostrar: false, operacion: true });   /* se muestra cuando el panel ya tiene los datos */</script>
@@ -127,7 +127,7 @@
         </button>
       </div>
       <div class="toolbar">
-        <button type="button" class="bo-abrir" data-action="bodega-abrir"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 5v14M7 5v14M10 5v14M14 5v14M16 5v14M20 5v14"/></svg><span><b>Escanear repartidor</b><small>recibir, entregar o devoluciones</small></span></button>
+        <button type="button" class="bo-abrir" data-action="bodega-abrir"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 5v14M7 5v14M10 5v14M14 5v14M16 5v14M20 5v14"/></svg><span><b>Escanear repartidor</b><small>con el lector: recibir, entregar o devoluciones</small></span></button>
         <div class="chips" role="toolbar" aria-label="Filtrar por estado">
           <button type="button" class="chip" data-action="filter" data-filter="todos" aria-pressed="true">Todos <span data-count="todos">0</span></button>
           <button type="button" class="chip" data-action="filter" data-filter="por_recoger" aria-pressed="false">Por recoger <span data-count="por_recoger">0</span></button>
@@ -293,13 +293,13 @@
     <header class="bo-cab"><div><small>Bodega</small><h3 id="bo-titulo">Escanear repartidor</h3></div>
       <button type="button" class="bo-x" data-action="bodega-cerrar" aria-label="Cerrar">×</button></header>
       <div class="bo-caja">
-        <p class="bo-ayuda">Escanea el código del repartidor (o escribe su cédula si el celular no prende). Verás qué recibir, qué entregarle y sus devoluciones: cada cosa es un toque.</p>
         <form id="bo-form" class="bo-form" autocomplete="off">
-          <input id="bo-codigo" class="input bo-input" inputmode="numeric" placeholder="Escanea o escribe la cédula" aria-label="Código o cédula del repartidor">
+          <label class="bo-lector"><span class="bo-pulso" aria-hidden="true"></span>
+            <input id="bo-codigo" class="bo-input" inputmode="numeric" maxlength="16" placeholder="Pasa el lector por el código del celular" aria-label="Código del repartidor (6 números) o su cédula">
+          </label>
           <button type="submit" class="btn btn-primary">Buscar</button>
-          <button type="button" class="btn btn-ghost" id="bo-camara" data-action="bodega-camara" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 5v14M7 5v14M10 5v14M14 5v14M16 5v14M20 5v14"/></svg> Cámara</button>
         </form>
-        <div class="bo-escaner" id="bo-escaner" hidden><video muted></video></div>
+        <p class="bo-ayuda">El lector escribe el código solo. Si el celular no prende, escribe los 6 números o la cédula del repartidor.</p>
         <div id="bo-resultado" class="bo-resultado" aria-live="polite"></div>
       </div>
   </section>
@@ -319,9 +319,7 @@
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <script src="../Scripts/vendor/polygon-clipping.min.js"></script>
-<script src="../Scripts/mapa-zonas.js?v=54"></script>
-<script src="../Scripts/vendor/zxing/zxing.min.js?v=0.23.0"></script>
-<script src="../Scripts/escaner.js?v=2"></script>
-<script src="../Scripts/Scripts-paneladmin.js?v=52"></script>
+<script src="../Scripts/mapa-zonas.js?v=55"></script>
+<script src="../Scripts/Scripts-paneladmin.js?v=54"></script>
 </body>
 </html>
