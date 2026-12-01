@@ -333,7 +333,7 @@
       // La base no aceptó el cambio: se muestra por qué y se vuelve a lo que hay guardado
       aviso(`No se guardó: ${e.message}`, 'error');
       if (el) el.textContent = 'No se guardó';
-      try { await cargarDelServidor(); elegida = null; huboCambio(); pintarDetalle(); arrancar(); } catch { /* */ }
+      try { const id = tipo === 'areas' && elegida !== null && areas[elegida] ? areas[elegida].id : null; await cargarDelServidor(); const k = id === null ? -1 : areas.findIndex((x) => x.id === id); elegida = k >= 0 ? k : null; huboCambio(); pintarDetalle(); arrancar(); } catch { /* */ }
     } finally {
       enviando = 0;
       if (pendienteEnvio) { pendienteEnvio = false; enviarAlServidor(); }
@@ -634,6 +634,7 @@ COMMIT;
       const d = await LESesion.pedir('GET', `/api/admin/despacho?modo=${modoOp}&capa=${capaApi()}&periodo=${PERIODO_API[periodo] || 'dia'}`);
       CONTEOS = new Map(d.conteos.map((c) => [c.territorio_id, c]));
     } catch (e) { aviso(`No se pudieron cargar los pedidos: ${e.message}`, 'error'); }
+    if (tipo === 'areas') return;   // editando áreas: no se toca el panel
     pintarPaneles(); arrancar();
   }
   // Los más rápidos primero (minutos promedio por entrega; sin historial, al final)
@@ -660,6 +661,8 @@ COMMIT;
   const pedidosDe = (id) => pasar.todos.filter((p) => p[colRep()] === id
     && (modoOp === 'recogida' ? p.estado === 'por_recoger' : ['por_recoger', 'en_camino'].includes(p.estado)));
   let encima = null;
+  let suelto = false;      // editar un área sin arrastrar los bordes de las vecinas
+  let redibujar = null;    // índice del área a la que se le está dibujando un borde nuevo
   let dibujo = [], prueba = null, cursor = null, callesSucias = true, arrastre = null, paneo = null, repNuevo = null;
   const capaCalles = document.createElement('canvas');
   const capaCalor = document.createElement('canvas');
@@ -1159,10 +1162,11 @@ COMMIT;
 
   function pintarDetalleArea(box) {
     if (modo === 'dibujar') {
-      box.innerHTML = `<header class="mz-det-cab"><div><small>Nueva área de cobertura</small><h3>Dibuja el área</h3></div>
+      const re = redibujar !== null && areas[redibujar];
+      box.innerHTML = `<header class="mz-det-cab"><div><small>${re ? 'Borde nuevo' : 'Nueva área de cobertura'}</small><h3>${re ? esc(re.nombre) : 'Dibuja el área'}</h3></div>
           <button type="button" class="mz-cerrar" data-mz-accion="cancelar-dibujo" aria-label="Cancelar">×</button></header>
         <p class="mz-vacio">${dibujo.length ? `${dibujo.length} punto${dibujo.length === 1 ? '' : 's'} marcados.` : 'Toca el mapa para marcar el contorno: cada toque agrega una esquina.'} Para terminar toca el primer punto o pulsa <kbd>Enter</kbd>. Las áreas vecinas se recortan solas y, si quedan casi pegadas, se unen.</p>
-        <div class="mz-acciones"><button type="button" class="btn-ghost" data-mz-accion="deshacer-punto" ${dibujo.length ? '' : 'disabled'}>Quitar último</button><button type="button" class="mz-btn-lima" data-mz-accion="cerrar-dibujo" ${dibujo.length > 2 ? '' : 'disabled'}>Crear área</button></div>`;
+        <div class="mz-acciones"><button type="button" class="btn-ghost" data-mz-accion="deshacer-punto" ${dibujo.length ? '' : 'disabled'}>Quitar último</button><button type="button" class="mz-btn-lima" data-mz-accion="cerrar-dibujo" ${dibujo.length > 2 ? '' : 'disabled'}>${re ? 'Guardar borde' : 'Crear área'}</button></div>`;
       return;
     }
     const a = areas[elegida];
@@ -1180,7 +1184,8 @@ COMMIT;
           <label class="ancho"><span>Tarifa del envío (pesos)</span><input name="tarifa" type="number" min="0" step="500" value="${Number(a.tarifa) || 0}"></label>
           <label class="ancho mz-check"><input type="checkbox" name="activa" ${a.activa === false ? '' : 'checked'}><span>Activa: hay cobertura y se reciben pedidos</span></label>
         </form>
-        <div class="mz-acciones"><button type="button" class="btn-ghost danger" data-mz-accion="borrar-area">Eliminar área</button></div>`;
+        <label class="mz-check mz-pegado"><input type="checkbox" data-mz-pegado ${suelto ? '' : 'checked'}><span><b>Pegada a las vecinas</b><small>${suelto ? 'Apagado: los puntos se mueven solos y el borde se separa de las otras áreas.' : 'Al mover un punto compartido, la vecina se mueve también. Apágalo para despegarla.'}</small></span></label>
+        <div class="mz-acciones"><button type="button" class="btn-ghost" data-mz-accion="redibujar-area">Redibujar el borde</button><button type="button" class="btn-ghost danger" data-mz-accion="borrar-area">Eliminar área</button></div>`;
       return;
     }
     box.innerHTML = `
@@ -1303,7 +1308,7 @@ COMMIT;
   }
   function cambiarModo(m) {
     modo = m;
-    if (m !== 'dibujar') { dibujo = []; repNuevo = null; }
+    if (m !== 'dibujar') { dibujo = []; repNuevo = null; redibujar = null; }
     if (m !== 'probar') prueba = null;
     $$('#mz-modo button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mzModo === m));
     const v = $('#view-mapa'); v.dataset.modo = m; v.dataset.tipo = tipo;
@@ -1359,11 +1364,11 @@ COMMIT;
         const ring = editables()[elegida].partes[h.pi];
         if (h.tipo === 'm') {
           const a = ring[h.vi], b = ring[(h.vi + 1) % ring.length], medio = [r6((a[0] + b[0]) / 2), r6((a[1] + b[1]) / 2)];
-          if (!e.altKey) partirBorde(a, b, medio);
+          if (!e.altKey && !suelto) partirBorde(a, b, medio);
           ring.splice(h.vi + 1, 0, medio); h.vi += 1;
         }
         const v = ring[h.vi];
-        arrastre = { zi: elegida, pi: h.pi, vi: h.vi, v, gemelos: e.altKey ? [] : gemelos(v) };
+        arrastre = { zi: elegida, pi: h.pi, vi: h.vi, v, gemelos: e.altKey || suelto ? [] : gemelos(v) };
         arrancar();
         return;
       }
@@ -1375,7 +1380,7 @@ COMMIT;
       cursor = [lon, lat];
       arrancar();
       if (arrastre) {
-        const iman = imanVertice(x, y, arrastre) || imanBorde(x, y, arrastre);
+        const iman = suelto ? null : imanVertice(x, y, arrastre) || imanBorde(x, y, arrastre);
         const nx = r6(iman ? iman[0] : lon), ny = r6(iman ? iman[1] : lat);
         for (const w of [arrastre.v, ...arrastre.gemelos]) { w[0] = nx; w[1] = ny; }
         return;
@@ -1402,7 +1407,7 @@ COMMIT;
       if (arrastre) {
         arrastre = null;
         const z = editables()[elegida];
-        if (z) { pegarVecinas(z); const q = recortarVecinas(z); elegida = editables().indexOf(z); if (q.length) aviso(`Se eliminaron zonas que quedaron cubiertas: ${q.map((x) => esc(x.nombre)).join(', ')}.`); }
+        if (z) { if (!suelto) pegarVecinas(z); const q = recortarVecinas(z); elegida = editables().indexOf(z); if (q.length) aviso(`Se eliminaron zonas que quedaron cubiertas: ${q.map((x) => esc(x.nombre)).join(', ')}.`); }
         guardar(); pintarDetalle(); return;
       }
       if (paneo && !paneo.movido) clic(x, y);
@@ -1423,13 +1428,13 @@ COMMIT;
     if (modo === 'dibujar') {
       if (tipo !== 'areas' && !repNuevo) { aviso('Primero elige el repartidor de la zona.', 'error'); return; }
       if (dibujo.length > 2) { const [fx, fy] = aPx(...dibujo[0]); if (Math.hypot(fx - x, fy - y) < 10) { cerrarDibujo(); return; } }
-      const iman = imanVertice(x, y) || imanBorde(x, y);
+      const iman = suelto ? null : imanVertice(x, y) || imanBorde(x, y);
       dibujo.push(iman ? [...iman] : [r6(lon), r6(lat)]);
       pintarDetalle(); return;
     }
     if (modo === 'probar') { probar(lat, lon); return; }
     const o = objetoEn(lon, lat, modo === 'editar');
-    if (!o) { elegida = null; }
+    if (!o) { if (!(modo === 'editar' && tipo === 'areas')) elegida = null; }
     else if (o.t === tipo && o.i === elegida && modo === 'ver') elegida = null;
     else { tipo = o.t; elegida = o.i; }
     if (elegida !== null && pasar.activo) { pasar.activo = false; marcarTabs(); }
@@ -1487,6 +1492,16 @@ COMMIT;
   function cerrarArea() {
     if (dibujo.length < 3) { aviso('Marca al menos 3 puntos para crear el área.', 'error'); return; }
     if (autoCruce(dibujo)) { aviso('El contorno se cruza consigo mismo. Quita el último punto y vuelve a marcarlo.', 'error'); return; }
+    if (redibujar !== null && areas[redibujar]) {
+      const a = areas[redibujar];
+      a.partes = [dibujo.map((q) => [...q])];
+      if (!suelto) pegarVecinas(a);
+      recortarVecinas(a);
+      dibujo = []; redibujar = null; elegida = areas.indexOf(a);
+      cambiarModo('editar'); guardar(); pintarDetalle(); arrancar();
+      aviso(`Borde nuevo de ${esc(a.nombre)} guardado.`);
+      return;
+    }
     const n = siguienteId(areas);
     const nueva = { id: n, nombre: `Área ${n}`, tarifa: TARIFA_BASE, activa: true, partes: [dibujo.map((q) => [...q])] };
     areas.push(nueva);
@@ -1649,7 +1664,8 @@ COMMIT;
       else if (acc === 'borrar-vertice') { const [pi, vi] = b.dataset.v.split(',').map(Number); borrarVertice(pi, vi); }
       else if (acc === 'borrar-zona') { if (!confirm(`¿Eliminar la zona "${zonas[elegida].nombre}"? Puedes recuperarla importando un GeoJSON guardado.`)) return; zonas.splice(elegida, 1); elegida = null; guardar(); pintarDetalle(); }
       else if (acc === 'deshacer-punto') { dibujo.pop(); pintarDetalle(); arrancar(); }
-      else if (acc === 'cancelar-dibujo') { dibujo = []; repNuevo = null; cambiarModo('ver'); arrancar(); }
+      else if (acc === 'cancelar-dibujo') { const r = redibujar; dibujo = []; repNuevo = null; cambiarModo(r !== null ? 'editar' : 'ver'); arrancar(); }
+      else if (acc === 'redibujar-area') { if (elegida === null) return; const r = elegida; cambiarModo('dibujar'); redibujar = r; elegida = r; pintarDetalle(); arrancar(); aviso('Marca el borde nuevo tocando el mapa. Al terminar toca el primer punto o pulsa <kbd>Enter</kbd>.'); }
       else if (acc === 'cerrar-dibujo') cerrarDibujo();
       else if (acc === 'acercar') acercar(1.4);
       else if (acc === 'alejar') acercar(1 / 1.4);
@@ -1672,6 +1688,7 @@ COMMIT;
       if (f.dataset.mzForm === 'probar') { const [a, b] = String(f.coord.value).split(/[,;\s]+/).filter(Boolean).map(Number); probar(a, b); }
     });
     vista.addEventListener('change', (e) => {
+      if (e.target.matches('[data-mz-pegado]')) { suelto = !e.target.checked; pintarDetalle(); return; }
       const fa = e.target.closest('[data-mz-form="area"]');
       if (fa && elegida !== null && tipo === 'areas') {
         const a = areas[elegida];

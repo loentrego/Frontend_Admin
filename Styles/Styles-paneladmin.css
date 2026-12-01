@@ -1594,3 +1594,10 @@ body[data-vista="mapa"] .topbar .account { position: absolute; right: 0; top: 50
 #view-mapa[data-tab="areas"] .mzp-op, #view-mapa[data-tab="areas"] .mzp-periodo, #view-mapa[data-tab="areas"] .mz-escala { opacity: .35; pointer-events: none; }
 .mz-v2 .mzp-tabs button { white-space: nowrap; font-size: 0.8125rem; gap: 6px; padding-left: 6px; padding-right: 6px; }
 .mz-areas-acc { align-items: stretch; }
+
+/* Cuentas: sin la fila de cifras generales (cada tarjeta ya trae las suyas) */
+.cu-kpis { display: none !important; }
+.mz-pegado { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0 4px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); }
+.mz-pegado b { display: block; font-size: .875rem; }
+.mz-pegado small { display: block; font-size: .75rem; color: var(--muted); line-height: 1.35; }
+.mz-acciones { flex-wrap: wrap; }

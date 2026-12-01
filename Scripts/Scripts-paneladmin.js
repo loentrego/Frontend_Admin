@@ -561,20 +561,15 @@
   }
   function fichaRepartidor(r) {
     return `<dl class="st-ficha">
-      ${fila('Usuario', r.usuario ? esc(r.usuario) : '')}
       ${fila('Estado', estadoTxt(r.estado))}
       ${fila('Cédula', esc(r.documento))}
       ${fila('Celular', tel(r.celular))}
       ${fila('Correo', mail(r.correo), true)}
       ${fila('Contacto de emergencia', r.contacto_emergencia_nombre ? `${esc(r.contacto_emergencia_nombre)} · ${tel(r.contacto_emergencia_celular)}` : '', true)}
-      ${fila('Velocidad', r.minutos_entrega ? `${r.minutos_entrega} min por entrega` : 'Sin historial')}
-      ${fila('Prefijo de guías', r.prefijo ? `<code>${esc(r.prefijo)}</code>` : '')}
-      ${fila('Registrado', fechaLarga(r.creado), true)}
     </dl>`;
   }
   function fichaComercio(c) {
     return `<dl class="st-ficha">
-      ${fila('Usuario', c.usuario ? esc(c.usuario) : '')}
       ${fila('Estado', estadoTxt(c.estado))}
       ${fila('Tipo', esc(TIPOS_COMERCIO[c.categoria] || c.categoria))}
       ${fila('Celular', tel(c.celular))}
@@ -583,7 +578,6 @@
       ${fila('UPZ', esc(c.upz || ''))}
       ${fila('Correo', mail(c.correo), true)}
       ${fila('Lo atiende', c.contacto ? esc(c.contacto) + (c.logistica ? ' · ' + esc(c.logistica) : '') : '')}
-      ${fila('Cliente desde', fechaLarga(c.creado))}
     </dl>`;
   }
   function renderCuentas() {
