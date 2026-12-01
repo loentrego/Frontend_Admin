@@ -40,10 +40,10 @@
 
   async function pedir(metodo, ruta, cuerpo) {
     if (fuente === 'ejemplo') return Ejemplo.responder(metodo, ruta, cuerpo);
-    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 4000);
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);   // el estado revisa servicios y certificados: puede tardar
     try {
       const r = await fetch(ruta, { method: metodo, signal: ctl.signal, credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Panel': 'sistema' },
         body: cuerpo ? JSON.stringify(cuerpo) : undefined });
       if (r.status === 401) { salir(); throw new Error('Sesión vencida'); }
       const j = await r.json().catch(() => ({}));

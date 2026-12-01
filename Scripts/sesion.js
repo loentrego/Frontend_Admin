@@ -9,12 +9,13 @@
   const real = /(^|\.)loentrego\.com$/.test(location.hostname);
   const raiz = location.pathname.replace(/\/(Pages|sistema)\/[^/]*$/, '/').replace(/[^/]*$/, '');
   const login = raiz + 'index.html';
+  const enSistema = /\/sistema\//.test(location.pathname);   // el panel de sistema usa su propia sesión
 
   async function pedir(metodo, ruta, cuerpo, { ms = 8000 } = {}) {
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms);
     try {
       const r = await fetch(ruta, { method: metodo, signal: ctl.signal, credentials: 'same-origin',
-        headers: cuerpo ? { 'Content-Type': 'application/json' } : {}, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
+        headers: { ...(cuerpo ? { 'Content-Type': 'application/json' } : {}), ...(enSistema ? { 'X-Panel': 'sistema' } : {}) }, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
       const j = await r.json().catch(() => ({}));
       if (r.status === 401 && ruta !== '/api/login') { location.replace(login); throw new Error('Tu sesión terminó'); }
       if (!r.ok) { const e = new Error(j.mensaje || `Error ${r.status}`); e.estado = r.status; e.campos = j.campos; throw e; }
@@ -41,12 +42,19 @@
       return Promise.resolve(yo);
     }
     document.documentElement.style.visibility = 'hidden';   // no mostrar nada hasta saber quién es
-    return pedir('GET', '/api/yo').then((yo) => {
+    // Quién soy en este panel (sin redirigir solo si no hay sesión: eso lo decide proteger)
+    const yoDe = (sis) => fetch('/api/yo', { credentials: 'same-origin', headers: sis ? { 'X-Panel': 'sistema' } : {} })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))));
+    return yoDe(enSistema).then((yo) => {
       if (sistema && !esSistema(yo)) { location.replace(raiz + 'Pages/paneladmin.html'); return new Promise(() => {}); }
       if (operacion && esSistema(yo)) { location.replace(raiz + 'sistema/panel.html'); return new Promise(() => {}); }
       if (verYa) mostrar();
       return yo;
-    }).catch(() => { location.replace(login); return new Promise(() => {}); });
+    }).catch(async () => {
+      // El técnico que abre el panel de operación (sin sesión de operación) vuelve a su panel de sistema
+      if (operacion) { const y = await yoDe(true).catch(() => null); if (esSistema(y)) { location.replace(raiz + 'sistema/panel.html'); return new Promise(() => {}); } }
+      location.replace(login); return new Promise(() => {});
+    });
   }
 
   async function salir() {
