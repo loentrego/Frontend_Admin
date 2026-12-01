@@ -1020,7 +1020,7 @@
     }
   });
   document.addEventListener('le:orders', () => {
-    VIEWS[view].render();
+    if (view !== 'mapa') VIEWS[view].render();   // el mapa se actualiza solo (y no debe cortar una edición)
     if (currentId) renderDrawer();
   });
 

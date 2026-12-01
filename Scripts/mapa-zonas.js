@@ -1833,7 +1833,8 @@ COMMIT;
         if (e.key === CLAVE_AREAS) { cargarAreas(); if (tipo === 'areas') elegida = null; huboCambio(); pintarDetalle(); arrancar(); }
       });
     }
-    tipo = 'reparto'; cambiarModo(modo); pintarPaneles(); arrancar();
+    if (!montar.listo) { montar.listo = true; tipo = 'reparto'; }   // solo la primera vez: volver al mapa no corta lo que se estaba editando
+    cambiarModo(modo); pintarPaneles(); arrancar();
     requestAnimationFrame(ubicarPeriodo); marcarCapas(); marcarTabs();
     if (despacho()) { cargarConteos(); if (!montar.refresco) montar.refresco = setInterval(() => { if (!document.hidden && canvas.offsetParent !== null) cargarConteos(); }, 30000); }
     requestAnimationFrame(() => { medir(); arrancar(); });
