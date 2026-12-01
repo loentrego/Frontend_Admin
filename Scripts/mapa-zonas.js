@@ -255,8 +255,10 @@
     '#FF9F6E', '#9BE38A', '#9F7BFF', '#FF7A9C', '#2FD3A8', '#F2C14E', '#7FB0FF', '#F7A6D4', '#B5DB2E', '#8C6BFF',
     '#FFC1A1', '#6FE3E3', '#D6A8FF', '#FFE08A', '#4FA3FF', '#A8EFC9', '#FF9E9E', '#C6B6FF', '#E8F08A', '#9AD0F5', '#FFAEC2'];
   // k de 0 a 1: celeste suave → lima → ámbar → coral
+  // Recogida y entrega se pintan con escalas distintas: ámbar (recoger en el comercio) y azul (llevar al cliente)
+  const ESCALAS = { recogida: [[255, 236, 179], [255, 200, 87], [255, 150, 40], [214, 90, 0]], entrega: [[196, 232, 255], [120, 190, 255], [60, 130, 245], [40, 60, 200]] };
   function colorCalor(k) {
-    const pasos = [[143, 211, 255], [181, 219, 46], [255, 181, 71], [255, 107, 131]];
+    const pasos = ESCALAS[typeof modoOp === 'undefined' ? 'entrega' : modoOp] || ESCALAS.entrega;
     const x = Math.max(0, Math.min(1, k)) * (pasos.length - 1), i = Math.min(pasos.length - 2, Math.floor(x)), f = x - i;
     const c = pasos[i].map((v, j) => Math.round(v + (pasos[i + 1][j] - v) * f));
     return `rgba(${c[0]},${c[1]},${c[2]},${0.25 + 0.45 * k})`;
@@ -651,6 +653,7 @@ COMMIT;
   const colRep = () => (modoOp === 'recogida' ? 'repartidor_recoge_id' : 'repartidor_entrega_id');
   // ---------- Pasar pedidos de un repartidor a otro (antes "Intercambio") ----------
   // jornada (fecha) de un momento: de 2:00 a. m. a 2:00 a. m., hora de Bogotá
+  const guiaB = (g) => (/^\d{10}$/.test(String(g)) ? `${String(g).slice(0, 3)} ${String(g).slice(3, 6)} ${String(g).slice(6)}` : String(g || ''));
   const jornadaDe = (t) => new Date(new Date(t).getTime() - 7200000).toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
   let pasar = { activo: false, de: '', a: '', sel: new Set(), todos: [], cargando: false, forma: 'rep', fecha: jornadaDe(Date.now()), guia: '', uno: null, unoA: '', buscando: false };
   async function cargarPasar() {
@@ -661,7 +664,7 @@ COMMIT;
   }
   // Los pedidos abiertos que ese repartidor tiene para recoger o para entregar
   const pedidosDe = (id) => pasar.todos.filter((p) => p[colRep()] === id
-    && (modoOp === 'recogida' ? p.estado === 'por_recoger' : ['por_recoger', 'en_camino'].includes(p.estado))
+    && (modoOp === 'recogida' ? p.estado === 'por_recoger' : ['por_recoger', 'recogido', 'en_bodega'].includes(p.estado))
     && (!pasar.fecha || jornadaDe(p.creado) === pasar.fecha));
   let encima = null;
   let suelto = false;      // editar un área sin arrastrar los bordes de las vecinas
@@ -914,8 +917,10 @@ COMMIT;
         if (x < -80 || y < -20 || x > W + 80 || y > H + 20) return;
         const corto = z.nombre.replace(/^(Funza|Soacha) · /, '').replace(/^Comuna (\d) · /, 'C$1 · ').split(' · ')[0];
         if (!sel && (zoom < 1.6 && areaKm2(z) < 6 || W < 640 && zoom < 2.2)) return;   // nombres chicos (o en pantallas chicas) solo al acercar
-        const n = despacho() ? (CONTEOS.get(z.id) || {}).total : 0;
-        etiqueta(n ? `${corto} · ${n}` : corto, x, y, T().etiFondo, T().etiTexto);
+        const cc = despacho() ? (CONTEOS.get(z.id) || {}) : {};
+        const n = cc.total || 0, re = cc.reintentos || 0;
+        // reintentos: se marcan con ↻ y un punto rojo (vuelven a enrutarse)
+        etiqueta(n ? `${corto} · ${n}${re ? ` · ↻${re}` : ''}` : corto, x, y, T().etiFondo, T().etiTexto, re ? '#FF6B83' : undefined);
       });
     }
     if (tipo === 'areas') {
@@ -1116,7 +1121,7 @@ COMMIT;
         <div class="mz-acciones"><button type="button" class="mz-btn-lima" data-dsp-accion="repartir" ${ids.length ? '' : 'disabled'}>Repartir ${fmt(ped.length)} pedido${ped.length === 1 ? '' : 's'}</button></div>`;
     } else {
       cuerpo = `<p class="dsp-ayuda">Elige quién ${modoOp === 'recogida' ? 'recoge' : 'entrega'} cada pedido.</p>
-        <ul class="dsp-lista">${ped.map((p) => `<li><span class="dsp-ped"><b>${esc(modoOp === 'recogida' ? p.comercio : p.destinatario_nombre)}</b><small>${esc(modoOp === 'recogida' ? p.comercio_direccion : p.direccion)} · ${esc(p.codigo)}</small></span>
+        <ul class="dsp-lista">${ped.map((p) => `<li><span class="dsp-ped"><b>${esc(modoOp === 'recogida' ? p.comercio : p.destinatario_nombre)}</b><small>${esc(modoOp === 'recogida' ? p.comercio_direccion : p.direccion)} · ${esc(guiaB(p.codigo))}</small></span>
           <select class="select dsp-sel" data-dsp-pedido="${esc(p.id)}"><option value="">Sin asignar</option>${reps.map((r) => `<option value="${esc(r.id)}"${actual(p) === r.id ? ' selected' : ''}>${esc(r.nombre)}</option>`).join('')}</select></li>`).join('')}</ul>
         <div class="mz-acciones"><button type="button" class="mz-btn-lima" data-dsp-accion="guardar" ${dsp.cambios.size ? '' : 'disabled'}>Guardar ${dsp.cambios.size ? `(${dsp.cambios.size})` : ''}</button></div>`;
     }
@@ -1144,23 +1149,23 @@ COMMIT;
       </div>`;
     if (pasar.forma === 'uno') {
       const p = pasar.uno, col = colRep(), actual = p && p[col];
-      const abierto = p && (modoOp === 'recogida' ? p.estado === 'por_recoger' : ['por_recoger', 'en_camino'].includes(p.estado));
-      const estTxt = { por_recoger: 'Por recoger', en_camino: 'En camino', entregado: 'Entregado', no_entregado: 'No entregado', cancelado: 'Cancelado' };
+      const abierto = p && (modoOp === 'recogida' ? p.estado === 'por_recoger' : ['por_recoger', 'recogido', 'en_bodega'].includes(p.estado));
+      const estTxt = { por_recoger: 'Por recoger', recogido: 'Recogido', en_bodega: 'En bodega', en_reparto: 'En reparto', devolucion: 'Devolución', entregado: 'Entregado', no_entregado: 'Devuelto al comercio', cancelado: 'Cancelado' };
       box.innerHTML = cab + `
         <form class="pas-guia" data-pas-form-guia>
-          <label>Guía del pedido<input class="input" data-pas-guia value="${esc(pasar.guia)}" placeholder="LOE-0001001" autocomplete="off" spellcheck="false"></label>
+          <label>Guía del pedido<input class="input" data-pas-guia value="${esc(pasar.guia)}" placeholder="100 000 0008" inputmode="numeric" autocomplete="off" spellcheck="false"></label>
           <button type="submit" class="btn-ghost" ${pasar.buscando ? 'disabled' : ''}>${pasar.buscando ? 'Buscando…' : 'Buscar'}</button>
         </form>
-        ${!p ? '<p class="dsp-ayuda">Escribe la guía del pedido y búscalo. Luego eliges el repartidor que lo va a tomar.</p>' : `
+        ${!p ? '<p class="dsp-ayuda">Escribe la guía (10 números) y búscala. Luego eliges el repartidor que lo va a tomar.</p>' : `
         <article class="pas-uno">
-          <div class="pas-uno-top"><code>${esc(p.codigo)}</code><span class="pas-estado">${estTxt[p.estado] || esc(p.estado)}</span></div>
+          <div class="pas-uno-top"><code>${esc(guiaB(p.codigo))}</code><span class="pas-estado">${estTxt[p.estado] || esc(p.estado)}</span></div>
           <b>${esc(modoOp === 'recogida' ? p.comercio : p.destinatario_nombre)}</b>
           <small>${esc(modoOp === 'recogida' ? p.comercio_direccion : p.direccion)}</small>
           <p class="pas-uno-quien">Quién lo ${modoOp === 'recogida' ? 'recoge' : 'entrega'} ahora: <b>${actual ? esc(riderNombre(actual)) : 'nadie'}</b></p>
         </article>
         ${!abierto ? `<p class="mz-vacio">Este pedido ya no se puede pasar para ${accion} (${(estTxt[p.estado] || p.estado).toLowerCase()}).</p>` : `
         <label class="pas-uno-a">Pasarlo a<select class="select" data-pas-uno-a>${opciones(pasar.unoA, actual)}</select></label>
-        <div class="mz-acciones"><button type="button" class="mz-btn-lima" data-pas-uno-pasar ${pasar.unoA ? '' : 'disabled'}>${pasar.unoA ? `Pasar ${esc(p.codigo)} a ${esc(riderNombre(pasar.unoA).split(' ')[0])}` : 'Elige el repartidor'}</button></div>`}`}`;
+        <div class="mz-acciones"><button type="button" class="mz-btn-lima" data-pas-uno-pasar ${pasar.unoA ? '' : 'disabled'}>${pasar.unoA ? `Pasar ${esc(guiaB(p.codigo))} a ${esc(riderNombre(pasar.unoA).split(' ')[0])}` : 'Elige el repartidor'}</button></div>`}`}`;
       return;
     }
     const lista = pasar.de ? pedidosDe(pasar.de) : [];
@@ -1181,8 +1186,8 @@ COMMIT;
         : !lista.length ? `<p class="mz-vacio">${esc(riderNombre(pasar.de))} no tiene pedidos abiertos para ${accion}${pasar.fecha ? ' en esa fecha' : ''}.</p>`
         : `<label class="pas-todos"><input type="checkbox" data-pas-todos ${n === lista.length ? 'checked' : ''}> Todos (${lista.length})</label>
           <ul class="pas-lista">${lista.map((p) => `<li><label><input type="checkbox" data-pas-sel="${esc(p.id)}" ${pasar.sel.has(p.id) ? 'checked' : ''}>
-            <span><b>${esc(modoOp === 'recogida' ? p.comercio : p.destinatario_nombre)}</b><small>${esc(modoOp === 'recogida' ? p.comercio_direccion : p.direccion)} · ${esc(p.codigo)}</small></span>
-            <span class="pas-estado">${p.estado === 'en_camino' ? 'En camino' : 'Por recoger'}</span></label></li>`).join('')}</ul>
+            <span><b>${esc(modoOp === 'recogida' ? p.comercio : p.destinatario_nombre)}</b><small>${esc(modoOp === 'recogida' ? p.comercio_direccion : p.direccion)} · ${esc(guiaB(p.codigo))}</small></span>
+            <span class="pas-estado">${{ por_recoger: 'Por recoger', recogido: 'Recogido', en_bodega: 'En bodega' }[p.estado] || p.estado}${p.reintentos ? ` · ↻${p.reintentos}` : ''}</span></label></li>`).join('')}</ul>
           <div class="mz-acciones"><button type="button" class="mz-btn-lima" data-pas-accion="pasar" ${n && pasar.a ? '' : 'disabled'}>${n ? `Pasar ${n} pedido${n === 1 ? '' : 's'}` : 'Marca los pedidos'}${pasar.a && n ? ` a ${esc(riderNombre(pasar.a).split(' ')[0])}` : ''}</button></div>`}`;
   }
   async function buscarGuia() {

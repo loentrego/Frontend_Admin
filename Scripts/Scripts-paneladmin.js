@@ -15,21 +15,30 @@
 
   // ---------- Catálogos (mismos que AppWeb) ----------
   const ZONAS = { bogota: 'Bogotá', funza: 'Funza', soacha: 'Soacha' };
+  // Cadena de custodia: cada paso lo confirma quien recibe (comercio → bodega → repartidor → cliente)
   const ESTADOS = {
     por_recoger:  { label: 'Por recoger',  paso: 0, tono: 'wait' },
     recogido:     { label: 'Recogido',     paso: 1, tono: 'move' },
-    en_camino:    { label: 'En camino',    paso: 2, tono: 'move' },
-    entregado:    { label: 'Entregado',    paso: 3, tono: 'ok' },
-    no_entregado: { label: 'No entregado', paso: -1, tono: 'fail' },
+    en_bodega:    { label: 'En bodega',    paso: 2, tono: 'wait' },
+    en_reparto:   { label: 'En reparto',   paso: 3, tono: 'move' },
+    devolucion:   { label: 'Devolución',   paso: 3, tono: 'fail' },
+    entregado:    { label: 'Entregado',    paso: 4, tono: 'ok' },
+    no_entregado: { label: 'Devuelto al comercio', paso: -1, tono: 'fail' },
     cancelado:    { label: 'Cancelado',    paso: -1, tono: 'fail' },
   };
-  const FLUJO = ['por_recoger', 'recogido', 'en_camino', 'entregado'];
+  const FLUJO = ['por_recoger', 'recogido', 'en_bodega', 'en_reparto', 'entregado'];
+  // Guía de 10 dígitos en bloques, como un celular: 100 000 0008
+  const guia = (g) => (/^\d{10}$/.test(String(g)) ? `${String(g).slice(0, 3)} ${String(g).slice(3, 6)} ${String(g).slice(6)}` : String(g || ''));
+  const intento = (o) => (o.reintentos > 0 ? `<span class="pill pill-intento">Intento ${o.reintentos + (o.estado === 'devolucion' ? 0 : 1)}</span>` : '');
   const FINALES = ['entregado', 'no_entregado', 'cancelado'];
   // Mismos motivos que la base (motivo_evento)
   const MOTIVOS = { no_contesta: 'No contesta', direccion_errada: 'Dirección errada', rechazado: 'Rechazó el pedido', ausente: 'No había nadie',
     reprogramado: 'Reprogramado', no_se_pudo_recoger: 'No se pudo recoger', otro: 'Otro motivo' };
   // Pasos que puede dar soporte desde el panel (los mismos que permite la base)
-  const SIGUIENTES = { por_recoger: ['cancelado'], en_camino: ['entregado', 'no_entregado', 'cancelado'] };
+  const SIGUIENTES = { por_recoger: ['recogido', 'cancelado'], recogido: ['en_bodega', 'cancelado'], en_bodega: ['en_reparto', 'no_entregado', 'cancelado'],
+    en_reparto: ['entregado', 'devolucion'], devolucion: ['entregado', 'en_bodega'] };
+  const ACCION = { recogido: 'Marcar recogido', en_bodega: 'Recibir en bodega', en_reparto: 'Salir a reparto', entregado: 'Marcar entregado',
+    devolucion: 'Novedad · devolución', no_entregado: 'Devolver al comercio', cancelado: 'Cancelar pedido' };
 
   const RIDERS = [];   // llegan de GET /api/admin/repartidores
   // Cada repartidor tiene un color (el mismo en el mapa de zonas)
@@ -44,7 +53,10 @@
   const horaDe = (iso) => (iso ? new Date(iso).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Bogota' }) : null);
   function pedidoUI(p) {
     const h = [['por_recoger', horaDe(p.creado)]];
-    if (p.en_camino_en) h.push(['recogido', horaDe(p.en_camino_en)], ['en_camino', horaDe(p.en_camino_en)]);
+    if (p.recogido_en) h.push(['recogido', horaDe(p.recogido_en)]);
+    if (p.en_bodega_en) h.push(['en_bodega', horaDe(p.en_bodega_en)]);
+    if (p.en_camino_en) h.push(['en_reparto', horaDe(p.en_camino_en)]);
+    if (p.estado === 'devolucion' && p.novedad) h.push(['devolucion', horaDe(p.novedad.ocurrido)]);
     if (['entregado', 'no_entregado', 'cancelado'].includes(p.estado)) h.push([p.estado, horaDe(p.cerrado_en)]);
     return { ...p, historial: h, nombre: p.destinatario_nombre, telefono: p.destinatario_telefono, zona: '', repartidor: p.repartidor_entrega_id,
       motivo: p.novedad ? p.novedad.motivo : null, nota: p.novedad ? p.novedad.nota : null };
@@ -126,10 +138,10 @@
     const nodes = FLUJO.map((_, i) => {
       let c = i <= reached ? 'done' : '';
       if (!fail && i === reached && o.estado !== 'entregado') c += ' current';
-      if (fail && i === 3) c = 'fail';
+      if ((fail && i === FLUJO.length - 1) || (o.estado === 'devolucion' && i === reached)) c = 'fail';
       return `<i class="tk-node ${c}" style="--i:${i}"></i>`;
     }).join('');
-    return `<span class="tk" data-estado="${o.estado}" style="--p:${reached / 3}" aria-hidden="true"><i class="tk-fill"></i>${nodes}</span>`;
+    return `<span class="tk" data-estado="${o.estado}" style="--p:${reached / (FLUJO.length - 1)}" aria-hidden="true"><i class="tk-fill"></i>${nodes}</span>`;
   }
 
   function toast(msg, type = 'ok') {
@@ -166,6 +178,7 @@
     pedidos: { title: 'Pedidos', render: renderPedidos },
     cuentas: { title: 'Cuentas', render: renderCuentas },
     mapa: { title: 'Mapa de despacho', render: () => window.LEMapa && window.LEMapa.montar() },
+    bodega: { title: 'Bodega', render: () => renderBodega() },
     liquidacion: { title: 'Pedidos', render: renderLiquidacion },   // vive dentro de Pedidos (interruptor arriba)
   };
   let view = 'resumen';
@@ -182,6 +195,8 @@
     $$('[data-pl]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pl === v)));
     $$('.view').forEach((s) => { s.hidden = s.id !== 'view-' + v; });
     document.body.dataset.vista = v;
+    if (v !== 'bodega' && typeof cerrarCamaraBodega === 'function') cerrarCamaraBodega();
+    if (document.getElementById('drawer')?.dataset.state === 'open') closeDrawer();   // el detalle de un pedido no se queda encima de otra pantalla
     $('#page-title').textContent = VIEWS[v].title;
     VIEWS[v].render();
     const sec = $('#view-' + v);
@@ -289,15 +304,17 @@
   const FILTROS = {
     todos: () => true,
     por_recoger: (o) => o.estado === 'por_recoger',
-    curso: (o) => o.estado === 'recogido' || o.estado === 'en_camino',
+    bodega: (o) => o.estado === 'recogido' || o.estado === 'en_bodega',
+    reparto: (o) => o.estado === 'en_reparto',
+    reintentos: (o) => o.estado === 'devolucion' || (o.reintentos > 0 && !FINALES.includes(o.estado)),
     entregado: (o) => o.estado === 'entregado',
-    no_entregado: (o) => o.estado === 'no_entregado' || o.estado === 'cancelado',
+    cerrados: (o) => o.estado === 'no_entregado' || o.estado === 'cancelado',
   };
 
   function orderRow(o) {
     return `<button type="button" class="row" data-action="open-order" data-id="${o.id}" data-estado="${o.estado}">
-      <span class="row-code">${o.codigo}</span>
-      <span class="row-main"><b>${esc(o.nombre)}</b><small>${esc(o.direccion)}${ZONAS[o.zona] ? ' · ' + ZONAS[o.zona] : ''}${o.comercio && API ? ' · ' + esc(o.comercio) : ''}</small></span>
+      <span class="row-code">${guia(o.codigo)}</span>
+      <span class="row-main"><b>${esc(o.nombre)} ${intento(o)}</b><small>${esc(o.direccion)}${ZONAS[o.zona] ? ' · ' + ZONAS[o.zona] : ''}${o.comercio && API ? ' · ' + esc(o.comercio) : ''}</small></span>
       <span class="row-track">${track(o)}</span>
       <span class="row-amount">${o.cobro > 0 ? money(o.cobro) : '<small>Pagado</small>'}</span>
       ${pill(o.estado)}
@@ -312,7 +329,8 @@
     $$('[data-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === filtro)));
 
     const list = all.filter(FILTROS[filtro]).filter((o) => !term
-      || [o.codigo, o.nombre, o.direccion, rider(riderOf(o)).nombre].some((v) => String(v).toLowerCase().includes(term)))
+      || [o.codigo, o.nombre, o.direccion, rider(riderOf(o)).nombre].some((v) => String(v).toLowerCase().includes(term))
+      || (term.replace(/\D/g, '').length >= 3 && o.codigo.includes(term.replace(/\D/g, ''))))
       .sort((a, b) => a.codigo.localeCompare(b.codigo));
 
     const box = $('#orders');
@@ -344,11 +362,12 @@
     const box = $('#search-results'), q = norm($('#search').value.trim());
     if (!q) { box.hidden = true; $('#search').setAttribute('aria-expanded', 'false'); return; }
     const all = store.all();
-    const ped = all.filter((o) => norm(`${o.codigo} ${o.nombre} ${o.direccion} ${comercioDe(o)}`).includes(q)).slice(0, 5);
+    const qd = q.replace(/\D/g, '');
+    const ped = all.filter((o) => norm(`${o.codigo} ${o.nombre} ${o.direccion} ${comercioDe(o)}`).includes(q) || (qd.length >= 3 && o.codigo.includes(qd))).slice(0, 5);
     const com = COMERCIOS.filter((c) => norm(`${c.nombre} ${c.categoria} ${c.zona} ${c.contacto}`).includes(q)).slice(0, 4);
     const rep = RIDERS.filter((r) => norm(`${r.nombre} ${r.celular}`).includes(q)).slice(0, 4);
     const grupo = (tit, items) => items.length ? `<p class="sr-tit">${tit}</p>${items.join('')}` : '';
-    box.innerHTML = grupo('Pedidos', ped.map((o) => `<button type="button" class="sr-item" data-action="abrir" data-tipo="pedido" data-id="${o.id}"><span class="sr-ico">${o.codigo.slice(-4)}</span><span><b>${esc(o.nombre)}</b><small>${o.codigo} · ${esc(comercioDe(o))}</small></span>${pill(o.estado)}</button>`))
+    box.innerHTML = grupo('Pedidos', ped.map((o) => `<button type="button" class="sr-item" data-action="abrir" data-tipo="pedido" data-id="${o.id}"><span class="sr-ico">${o.codigo.slice(-4)}</span><span><b>${esc(o.nombre)}</b><small>${guia(o.codigo)} · ${esc(comercioDe(o))}</small></span>${pill(o.estado)}</button>`))
       + grupo('Comercios', com.map((c) => `<button type="button" class="sr-item" data-action="abrir" data-tipo="comercio" data-id="${c.id}"><span class="sr-ico">${initials(c.nombre)}</span><span><b>${esc(c.nombre)}</b><small>${esc(c.categoria)} · ${esc(c.zona)}</small></span></button>`))
       + grupo('Repartidores', rep.map((r) => `<button type="button" class="sr-item" data-action="abrir" data-tipo="repartidor" data-id="${r.id}"><span class="sr-ico rep" ${riderStyle(r.id)}>${initials(r.nombre)}</span><span><b>${esc(r.nombre)}</b><small>${phone(r.celular)}</small></span></button>`))
       || '<p class="sr-vacio">Sin resultados</p>';
@@ -385,7 +404,7 @@
         ${dato('cielo', 'Pedidos', s2.total)}${dato('menta', 'Efectividad', s2.efectividad === null ? '—' : s2.efectividad + '%')}${dato('coral', 'Novedades', s2.novedades)}
       </dl>
       <p class="label">Pedidos de hoy</p>
-      <ul class="rc-list">${lista.map((o) => `<li><button type="button" data-action="open-order" data-id="${o.id}"><span>${o.codigo}</span><b>${esc(o.nombre)}</b>${pill(o.estado)}</button></li>`).join('') || '<li class="muted">Sin pedidos hoy</li>'}</ul>
+      <ul class="rc-list">${lista.map((o) => `<li><button type="button" data-action="open-order" data-id="${o.id}"><span>${guia(o.codigo)}</span><b>${esc(o.nombre)}</b>${pill(o.estado)}</button></li>`).join('') || '<li class="muted">Sin pedidos hoy</li>'}</ul>
       <p class="label">Datos</p>
       <dl class="data">${datos}</dl>`;
     const d = $('#drawer');
@@ -410,7 +429,7 @@
     const steps = ['no_entregado', 'cancelado'].includes(o.estado) ? [...FLUJO.slice(0, 3).filter((e) => hist[e]), o.estado] : FLUJO;
     $('#drawer-body').innerHTML = `
       <div class="ticket">
-        <div class="ticket-top">${pill(o.estado)}<span class="ticket-code">${o.codigo}</span></div>
+        <div class="ticket-top">${pill(o.estado)}${intento(o)}<span class="ticket-code">${guia(o.codigo)}</span></div>
         <h2 id="drawer-title">${esc(o.nombre)}</h2>
         <p class="ticket-sub">${esc(o.direccion)}${ZONAS[o.zona] ? ' · ' + ZONAS[o.zona] : ''}${API ? ' · envío ' + money(o.tarifa) : ''}</p>
         <div class="ticket-amount"><span>${o.cobro > 0 ? 'Cobro contraentrega' : 'Pedido pagado'}</span><b>${money(o.cobro)}</b></div>
@@ -445,14 +464,14 @@
     const abierto = !FINALES.includes(o.estado);
     const opciones = (sel) => `<option value=""${sel ? '' : ' selected'}>Sin asignar</option>` + RIDERS.map((r) => `<option value="${r.id}"${sel === r.id ? ' selected' : ''}>${esc(r.nombre)}</option>`).join('');
     return `
-      <p class="label" id="lbl-estado">${sig.length ? 'Soporte: cerrar o avanzar' : 'Estado'}</p>
+      <p class="label" id="lbl-estado">${sig.length ? 'Soporte: si no se pudo escanear, avanza a mano' : 'Estado'}</p>
       ${sig.length ? `<div class="seg" role="group" aria-labelledby="lbl-estado">
-        ${sig.map((e) => `<button type="button" data-action="set-estado" data-estado="${e}" data-tono="${ESTADOS[e].tono}">${{ cancelado: 'Cancelar pedido', entregado: 'Marcar entregado', no_entregado: 'Marcar no entregado' }[e]}</button>`).join('')}
+        ${sig.map((e) => `<button type="button" data-action="set-estado" data-estado="${e}" data-tono="${ESTADOS[e].tono}">${ACCION[e]}</button>`).join('')}
       </div>` : `<p class="muted">El pedido está ${ESTADOS[o.estado].label.toLowerCase()} y ya no se modifica.</p>`}
       <p class="label"><label for="reasignar-recoge">Recoge</label></p>
       <select id="reasignar-recoge" class="select" ${o.estado === 'por_recoger' ? '' : 'disabled'}>${opciones(o.repartidor_recoge_id)}</select>
       <p class="label"><label for="reasignar-entrega">Entrega</label></p>
-      <select id="reasignar-entrega" class="select" ${abierto ? '' : 'disabled'}>${opciones(o.repartidor_entrega_id)}</select>`;
+      <select id="reasignar-entrega" class="select" ${['por_recoger', 'recogido', 'en_bodega'].includes(o.estado) ? '' : 'disabled'}>${opciones(o.repartidor_entrega_id)}</select>`;
   }
   function openDrawer(id) {
     currentId = id;
@@ -705,6 +724,53 @@
       </article>`;
     }).join('');
   }
+
+  // ---------- Bodega: escanear al repartidor y un toque ----------
+  //  Recibir lo que trae de los comercios · entregarle lo que va a repartir · recibir sus devoluciones.
+  let bodegaCodigo = '', pararCamara = null;
+  function renderBodega() {
+    const cam = $('#bo-camara'); if (cam) cam.hidden = !window.LEEscaner?.disponible();
+    setTimeout(() => $('#bo-codigo')?.focus(), 50);
+  }
+  function cerrarCamaraBodega() { if (pararCamara) { pararCamara(); pararCamara = null; } const e = $('#bo-escaner'); if (e) e.hidden = true; }
+  async function camaraBodega() {
+    const caja = $('#bo-escaner'); caja.hidden = false;
+    try { pararCamara = await LEEscaner.escanear(caja.querySelector('video'), (t) => { caja.hidden = true; pararCamara = null; $('#bo-codigo').value = t; buscarBodega(t); }); }
+    catch (e) { caja.hidden = true; toast(e.message, 'error'); }
+  }
+  async function buscarBodega(codigo) {
+    const box = $('#bo-resultado');
+    box.innerHTML = '<p class="muted">Buscando…</p>';
+    try {
+      const r = await LESesion.pedir('GET', `/api/bodega/repartidor?codigo=${encodeURIComponent(codigo)}`);
+      bodegaCodigo = codigo;
+      const acc = [
+        ['recibir', r.recibir, 'Recibir', 'pedido', 'que trae de los comercios', 'cielo'],
+        ['entregar', r.entregar, 'Entregar', 'pedido', 'para repartir', 'lima'],
+        ['devoluciones', r.devoluciones, 'Recibir', 'devolución', 'que no se pudieron entregar', 'coral'],
+      ].filter((a) => a[1] > 0);
+      const plural = (n, w) => `${n} ${w}${n === 1 ? '' : w.endsWith('n') ? 'es' : 's'}`;
+      box.innerHTML = `
+        <div class="bo-rep"><span class="avatar lg rep">${initials(r.repartidor.nombre)}</span>
+          <span><b>${esc(r.repartidor.nombre)}</b><small>C.C. ${esc(r.repartidor.documento)}</small></span></div>
+        ${acc.length ? `<div class="bo-acciones">${acc.map(([k, n, verbo, w, txt, tono]) => `
+          <button type="button" class="bo-btn" data-tono="${tono}" data-action="bodega-hacer" data-que="${k}">
+            <b>${verbo} ${plural(n, w)}</b><small>${txt}</small></button>`).join('')}</div>`
+          : `<p class="bo-nada">No hay nada para hacer con ${esc(r.repartidor.nombre.split(' ')[0])} ahora.${r.por_llegar ? ` Tiene ${r.por_llegar} pedido${r.por_llegar === 1 ? '' : 's'} para repartir que aún no llegan a bodega.` : ''}</p>`}
+        ${acc.length && r.por_llegar ? `<p class="muted">Ojo: ${r.por_llegar} pedido${r.por_llegar === 1 ? '' : 's'} suyo${r.por_llegar === 1 ? '' : 's'} para repartir aún no llega${r.por_llegar === 1 ? '' : 'n'} a bodega.</p>` : ''}`;
+    } catch (e) { box.innerHTML = `<p class="bo-error">${esc(e.message)}</p>`; }
+  }
+  async function hacerBodega(btn) {
+    btn.disabled = true;
+    const que = btn.dataset.que;
+    try {
+      const r = await LESesion.pedir('POST', `/api/bodega/${que}`, { codigo: bodegaCodigo });
+      toast(`${{ recibir: 'Recibidos', entregar: 'Entregados', devoluciones: 'Devoluciones recibidas' }[que]}: ${r.n} · ${r.repartidor.nombre.split(' ')[0]}`);
+      cargarPedidos().catch(() => {});
+      buscarBodega(bodegaCodigo);
+    } catch (e) { btn.disabled = false; toast(e.message, 'error'); }
+  }
+  document.addEventListener('submit', (e) => { if (e.target.id === 'bo-form') { e.preventDefault(); const v = $('#bo-codigo').value.trim(); if (v) buscarBodega(v); } });
 
   // ---------- Enlaces de registro ----------
   const LINKS_KEY = 'loentrego-admin-links';
@@ -976,19 +1042,21 @@
       saveSol(loadSol().map((x) => (x.id === el.dataset.id ? { ...x, estado: est } : x))); renderSolicitudes(); toast(`Solicitud ${txt}`); },
     'ver-novedades': (el) => abrirNovedades(el.dataset.tipo, el.dataset.id, el.dataset.nombre),
     'cerrar-novedades': () => cerrarNovedades(),
+    'bodega-camara': () => camaraBodega(),
+    'bodega-hacer': (el) => hacerBodega(el),
     'open-order': (el) => openDrawer(el.dataset.id),
     'close-drawer': () => closeDrawer(),
     'set-estado': (el) => {
       const e = el.dataset.estado;
       if (API) {
         const cuerpo = { estado: e };
-        if (e === 'no_entregado') {
-          const nota = prompt('¿Qué pasó? (queda en el historial del pedido)');
+        if (e === 'no_entregado' || e === 'devolucion') {
+          const nota = prompt(e === 'devolucion' ? '¿Qué pasó en la entrega? (suma un reintento)' : '¿Por qué se devuelve al comercio? (queda en el historial)');
           if (nota === null) return;
-          Object.assign(cuerpo, { motivo: 'otro', nota: nota.trim() || 'Cerrado por soporte' });
+          Object.assign(cuerpo, { motivo: 'otro', nota: nota.trim() || 'Registrado por soporte' });
         } else if (!confirm(`¿Marcar el pedido como "${ESTADOS[e].label}"? No se puede deshacer.`)) return;
         LESesion.pedir('POST', `/api/admin/pedidos/${currentId}/estado`, cuerpo)
-          .then((p) => { ponerPedido(p); toast(`${p.codigo}: ${ESTADOS[p.estado].label.toLowerCase()}`); })
+          .then((p) => { ponerPedido(p); toast(`${guia(p.codigo)}: ${ESTADOS[p.estado].label.toLowerCase()}`); })
           .catch((err) => toast(err.message, 'error'));
         return;
       }

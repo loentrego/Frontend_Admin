@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../Styles/Styles-paneladmin.css?v=68">
+<link rel="stylesheet" href="../Styles/Styles-paneladmin.css?v=69">
 <script>(function(){var t=localStorage.getItem('loentrego-admin-tema')||'auto';document.documentElement.dataset.tema=t;})();</script>
 <script src="../Scripts/sesion.js?v=5"></script>
 <script>window.LEYo = LESesion.proteger({ mostrar: false, operacion: true });   /* se muestra cuando el panel ya tiene los datos */</script>
@@ -33,6 +33,10 @@
       <a href="#pedidos" data-nav="pedidos">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>
         <span>Pedidos</span>
+      </a>
+      <a href="#bodega" data-nav="bodega">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5 12 4l9 5.5V20H3Z"/><path d="M7 20v-7h10v7M7 16h10"/></svg>
+        <span>Bodega</span>
       </a>
       <a href="#cuentas" data-nav="cuentas">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg>
@@ -130,12 +134,28 @@
         <div class="chips" role="toolbar" aria-label="Filtrar por estado">
           <button type="button" class="chip" data-action="filter" data-filter="todos" aria-pressed="true">Todos <span data-count="todos">0</span></button>
           <button type="button" class="chip" data-action="filter" data-filter="por_recoger" aria-pressed="false">Por recoger <span data-count="por_recoger">0</span></button>
-          <button type="button" class="chip" data-action="filter" data-filter="curso" aria-pressed="false">En camino <span data-count="curso">0</span></button>
+          <button type="button" class="chip" data-action="filter" data-filter="bodega" aria-pressed="false">En bodega <span data-count="bodega">0</span></button>
+          <button type="button" class="chip" data-action="filter" data-filter="reparto" aria-pressed="false">En reparto <span data-count="reparto">0</span></button>
+          <button type="button" class="chip chip-reintento" data-action="filter" data-filter="reintentos" aria-pressed="false">Reintentos <span data-count="reintentos">0</span></button>
           <button type="button" class="chip" data-action="filter" data-filter="entregado" aria-pressed="false">Entregados <span data-count="entregado">0</span></button>
-          <button type="button" class="chip" data-action="filter" data-filter="no_entregado" aria-pressed="false">Novedades <span data-count="no_entregado">0</span></button>
+          <button type="button" class="chip" data-action="filter" data-filter="cerrados" aria-pressed="false">Devueltos y cancelados <span data-count="cerrados">0</span></button>
         </div>
       </div>
       <div id="orders"></div>
+    </section>
+
+    <!-- ===== Bodega ===== -->
+    <section class="view" id="view-bodega" hidden>
+      <div class="bo-caja">
+        <p class="bo-ayuda">Escanea el código del repartidor (o escribe su cédula si el celular no prende). Verás qué recibir, qué entregarle y sus devoluciones: cada cosa es un toque.</p>
+        <form id="bo-form" class="bo-form" autocomplete="off">
+          <input id="bo-codigo" class="input bo-input" inputmode="numeric" placeholder="Escanea o escribe la cédula" aria-label="Código o cédula del repartidor">
+          <button type="submit" class="btn btn-primary">Buscar</button>
+          <button type="button" class="btn btn-ghost" id="bo-camara" data-action="bodega-camara" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 5v14M7 5v14M10 5v14M14 5v14M16 5v14M20 5v14"/></svg> Cámara</button>
+        </form>
+        <div class="bo-escaner" id="bo-escaner" hidden><video muted></video></div>
+        <div id="bo-resultado" class="bo-resultado" aria-live="polite"></div>
+      </div>
     </section>
 
     <!-- ===== Repartidores ===== -->
@@ -298,7 +318,8 @@
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <script src="../Scripts/vendor/polygon-clipping.min.js"></script>
-<script src="../Scripts/mapa-zonas.js?v=53"></script>
-<script src="../Scripts/Scripts-paneladmin.js?v=48"></script>
+<script src="../Scripts/mapa-zonas.js?v=54"></script>
+<script src="../Scripts/escaner.js?v=1"></script>
+<script src="../Scripts/Scripts-paneladmin.js?v=50"></script>
 </body>
 </html>
