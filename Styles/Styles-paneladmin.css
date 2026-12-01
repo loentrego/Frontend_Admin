@@ -1572,3 +1572,25 @@ body[data-vista="mapa"] .topbar .account { position: absolute; right: 0; top: 50
 }
 .topbar .mz-volver { grid-column: 3; justify-self: end; }
 .topbar h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ===== Barra superior: título completo en una línea y el buscador llena el resto ===== */
+.topbar, body[data-vista="mapa"] .topbar { display: flex; flex-wrap: nowrap; align-items: center; gap: 1.25rem; }
+.topbar .topbar-title, body[data-vista="mapa"] .topbar-title { display: block; flex: 0 0 auto; margin: 0; }
+.topbar h1 { white-space: nowrap; overflow: visible; text-overflow: clip; }
+.topbar .search, body[data-vista="mapa"] .topbar .search { flex: 1 1 auto; width: auto; max-width: none; min-width: 0; margin: 0; }
+.topbar .account, body[data-vista="mapa"] .topbar .account { flex: 0 0 auto; position: static; transform: none; justify-self: auto; }
+@media (max-width: 760px) {
+  .topbar, body[data-vista="mapa"] .topbar { flex-wrap: wrap; }
+  .topbar .topbar-title { flex: 1 1 auto; }
+  .topbar .search, body[data-vista="mapa"] .topbar .search { order: 3; flex: 1 1 100%; }
+}
+/* Pedidos | Liquidación */
+.pl-tipo button[data-pl="pedidos"][aria-pressed="true"] svg { background: var(--cielo); color: #12092E; }
+.pl-tipo button[data-pl="liquidacion"][aria-pressed="true"] svg { background: var(--lima); color: #12092E; }
+/* Pestaña Áreas del mapa */
+.mz-v2 .mzp-tabs { grid-template-columns: repeat(3, 1fr); }
+.mz-areas-acc { display: flex; gap: 8px; padding: 2px 2px 10px; }
+.mz-areas-acc > * { flex: 1; }
+#view-mapa[data-tab="areas"] .mzp-op, #view-mapa[data-tab="areas"] .mzp-periodo, #view-mapa[data-tab="areas"] .mz-escala { opacity: .35; pointer-events: none; }
+.mz-v2 .mzp-tabs button { white-space: nowrap; font-size: 0.8125rem; gap: 6px; padding-left: 6px; padding-right: 6px; }
+.mz-areas-acc { align-items: stretch; }

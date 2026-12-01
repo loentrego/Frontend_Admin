@@ -166,7 +166,7 @@
     pedidos: { title: 'Pedidos', render: renderPedidos },
     cuentas: { title: 'Cuentas', render: renderCuentas },
     mapa: { title: 'Mapa de despacho', render: () => window.LEMapa && window.LEMapa.montar() },
-    liquidacion: { title: 'Liquidación', render: renderLiquidacion },
+    liquidacion: { title: 'Pedidos', render: renderLiquidacion },   // vive dentro de Pedidos (interruptor arriba)
   };
   let view = 'resumen';
 
@@ -177,7 +177,9 @@
     if (v === 'intercambio') v = 'mapa';                            // Intercambio ahora es "Pasar pedidos" en el mapa
     if (!VIEWS[v]) v = 'resumen';
     view = v;
-    $$('[data-nav]').forEach((a) => a.setAttribute('aria-current', a.dataset.nav === v ? 'page' : 'false'));
+    const enMenu = v === 'liquidacion' ? 'pedidos' : v;
+    $$('[data-nav]').forEach((a) => a.setAttribute('aria-current', a.dataset.nav === enMenu ? 'page' : 'false'));
+    $$('[data-pl]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pl === v)));
     $$('.view').forEach((s) => { s.hidden = s.id !== 'view-' + v; });
     document.body.dataset.vista = v;
     $('#page-title').textContent = VIEWS[v].title;
@@ -1056,6 +1058,7 @@
     $('#search').addEventListener('focus', buscar);
     aplicarTema(localStorage.getItem('loentrego-admin-tema') || 'auto');
     window.addEventListener('hashchange', () => go(location.hash.slice(1), { push: false }));
+    document.addEventListener('click', (e) => { const b = e.target.closest('[data-pl]'); if (b && b.dataset.pl !== view) go(b.dataset.pl); });
     go(location.hash.slice(1) || 'resumen', { push: false });
     LESesion.mostrar();
   });

@@ -214,7 +214,7 @@
   // ---------------- Vistas ----------------
   const V = {};
 
-  V.estado = async (el) => {
+  V.resumen = async (el) => {
     if (fuente === 'sin') { el.innerHTML = sinDatos(); return; }
     const e = datos = await pedir('GET', '/api/sistema/estado');
     const r = e.recursos;
@@ -335,28 +335,17 @@
   V.nginx = async (el) => {
     if (fuente === 'sin') { el.innerHTML = sinDatos(); return; }
     const n = await pedir('GET', '/api/sistema/nginx');
-    const pendientes = n.sitios.some((x) => !x.aplicado);
+    const sitios = n.sitios || n.archivos || [];
     el.innerHTML = `
-      <div class="nota">
-        <b>Cómo funciona:</b> cada archivo de <code>sites-available</code> es un sitio; si está en <code>sites-enabled</code>, Nginx lo sirve.
-        Aquí solo se activa o desactiva y se aplica con <b>Probar y aplicar</b>: primero corre <code>nginx -t</code> y, si hay un error, no recarga nada.
-        La configuración no se edita desde el panel: se cambia en el repositorio <code>backend_loentrego/nginx</code> y se despliega.
-      </div>
-      ${pendientes ? '<div class="pendiente">Hay cambios sin aplicar. Nginx sigue usando la configuración anterior hasta que toques "Probar y aplicar".</div>' : ''}
-      <div class="acciones izq">
-        <button type="button" class="btn-sec" data-accion="nginx-probar">Probar configuración</button>
-        <button type="button" class="btn-primario" data-accion="nginx-aplicar" ${pendientes ? '' : 'disabled'}>Probar y aplicar</button>
-      </div>
-      <pre class="consola" id="nginx-salida" hidden></pre>
-      <ul class="sitios-nginx">${n.sitios.map((x) => `
+      <p class="sub">Los sitios que Nginx tiene configurados en el servidor. Desde aquí solo se miran: activar, desactivar o recargar se hace por SSH (necesita permisos de root).</p>
+      ${sitios.length ? `<ul class="sitios-nginx">${sitios.map((x) => `
         <li class="caja">
           <div class="sn-cab">
-            <span class="fila-main"><b class="mono">${esc(x.archivo)}</b><small>${x.dominios.map(esc).join(' · ')}</small></span>
-            <span class="sn-estado">${x.aplicado ? '' : '<span class="pill" data-st="programado">sin aplicar</span>'}<span class="sn-txt">${x.habilitado ? 'Habilitado' : 'Deshabilitado'}</span>
-              <button type="button" class="switch" role="switch" aria-checked="${x.habilitado}" data-nginx="${esc(x.archivo)}" aria-label="Habilitar ${esc(x.archivo)}"><i></i></button></span>
+            <span class="fila-main"><b class="mono">${esc(x.archivo)}</b><small>${(x.dominios || []).map(esc).join(' · ') || 'Sin dominios'}</small></span>
+            <span class="sn-estado"><span class="punto ${x.habilitado ? 'ok' : 'off'}"></span><span class="sn-txt">${x.habilitado ? 'Habilitado' : 'Deshabilitado'}</span></span>
           </div>
-          <details><summary>Ver configuración</summary><pre class="codigo">${esc(x.contenido)}</pre></details>
-        </li>`).join('')}</ul>`;
+          ${x.contenido ? `<details><summary>Ver configuración</summary><pre class="codigo">${esc(x.contenido)}</pre></details>` : ''}
+        </li>`).join('')}</ul>` : vacio('No se encontraron sitios de Nginx.')}`;
   };
 
   V.respaldos = async (el) => {
@@ -456,9 +445,20 @@
   };
 
   // ---------------- Navegación ----------------
+  //  Estado = resumen + recursos + canales · Servidor = respaldos y HTTPS + Nginx + seguridad
+  const GRUPOS = { estado: ['resumen', 'recursos', 'canales'], servidor: ['respaldos', 'nginx', 'seguridad'] };
+  const SUBT = { resumen: 'Resumen', recursos: 'Recursos', canales: 'Canales', respaldos: 'Respaldos y HTTPS', nginx: 'Nginx', seguridad: 'Seguridad' };
+  const sub = { estado: 'resumen', servidor: 'respaldos' };
+  for (const [g, partes] of Object.entries(GRUPOS)) {
+    V[g] = async (el) => {
+      el.innerHTML = `<div class="seg sub-tabs" role="tablist" aria-label="Secciones">${partes.map((k) => `<button type="button" role="tab" data-sub="${g}:${k}" aria-selected="${sub[g] === k}">${SUBT[k]}</button>`).join('')}</div><div class="sub-cuerpo"></div>`;
+      await V[sub[g]](el.querySelector('.sub-cuerpo'));
+    };
+  }
   let actual = 'estado';
   async function ir(v) {
-    if (!V[v]) v = 'estado';
+    for (const [g, partes] of Object.entries(GRUPOS)) if (v !== g && partes.includes(v)) { sub[g] = v; v = g; }
+    if (!V[v] || !document.getElementById(`v-${v}`)) v = 'estado';
     actual = v;
     $$('.vista').forEach((s) => { s.hidden = s.id !== `v-${v}`; });
     $$('[data-ir]').forEach((a) => a.toggleAttribute('aria-current', a.dataset.ir === v));
@@ -514,6 +514,8 @@
   document.addEventListener('click', async (ev) => {
     const a = ev.target.closest('[data-accion]');
     if (a) { ev.preventDefault(); try { await acciones[a.dataset.accion](a); } catch (err) { toast(err.message, 'error'); } return; }
+    const sb = ev.target.closest('[data-sub]');
+    if (sb) { const [g, k] = sb.dataset.sub.split(':'); sub[g] = k; ir(g); return; }
     const rg = ev.target.closest('[data-rango]');
     if (rg) { rango = rg.dataset.rango; ir('recursos'); return; }
     const ce = ev.target.closest('[data-canal][data-est]');
@@ -596,7 +598,8 @@
     setInterval(() => {
       if (fuente === 'sin' || document.hidden) return;
       if (fuente === 'ejemplo') Ejemplo.tic();
-      if (actual === 'estado' || (actual === 'recursos' && rango === '5m')) V[actual]($(`#v-${actual}`)).catch(() => {});
+      const c = $('#v-estado .sub-cuerpo');
+      if (actual === 'estado' && c && (sub.estado === 'resumen' || (sub.estado === 'recursos' && rango === '5m'))) V[sub.estado](c).catch(() => {});
     }, 5000);
   }
   arrancar();

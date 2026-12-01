@@ -278,3 +278,8 @@ details summary { margin-top: 10px; font-size: 0.8rem; font-weight: 600; color: 
 .enlace .url { display: block; margin: 3px 0; padding: 0; background: none; font-size: .74rem; color: var(--cielo); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fila-lado .btn-sec + .btn-sec { margin-top: 0; }
 .enlace .fila-lado { flex-direction: row; gap: 6px; }
+
+/* Sub-pestañas dentro de Estado y Servidor */
+.sub-tabs { width: fit-content; margin-bottom: 1.25rem; }
+.sub-tabs button[aria-selected="true"] { background: var(--lima, #B5DB2E); color: #12092E; }
+.sitios-nginx .sn-estado { display: inline-flex; align-items: center; gap: 8px; }

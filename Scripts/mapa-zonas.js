@@ -277,6 +277,7 @@
   let territorio = [];   // localidades (solo lectura)
   let areas = [];        // áreas de cobertura (editables solo en el panel de sistema)
   let puedeAreas = false;
+  let esSistema = false;   // el mapa del panel de sistema (ya no se usa): sin despacho
   let tipo = 'localidades';
   function cargarAreas() {
     try {
@@ -326,7 +327,7 @@
     enviando = 1;
     if (el) { el.textContent = 'Guardando…'; el.classList.remove('ok'); }
     try {
-      if (puedeAreas) await LESesion.pedir('PUT', '/api/sistema/areas', areasGeoJSON());
+      if (puedeAreas) await LESesion.pedir('PUT', '/api/admin/areas', areasGeoJSON());
       if (el) { el.textContent = 'Guardado en el servidor'; el.classList.add('ok'); clearTimeout(avisoGuardado); avisoGuardado = setTimeout(() => { el.classList.remove('ok'); el.textContent = TXT_GUARDA; }, 1800); }
     } catch (e) {
       // La base no aceptó el cambio: se muestra por qué y se vuelve a lo que hay guardado
@@ -615,13 +616,14 @@ COMMIT;
     if (res) res.textContent = [capas.localidades ? (division === 'upz' ? 'UPZ' : 'Localidades') : 'Sin división', capas.calor ? 'Calor' : null].filter(Boolean).join(' · ');
   };
   // Pestañas del panel: "Por zona" o "Pasar pedidos"
-  const marcarTabs = () => $$('[data-mz-tab]').forEach((b) => b.setAttribute('aria-selected', String((b.dataset.mzTab === 'pasar') === !!(typeof pasar !== 'undefined' && pasar.activo))));
+  const tabActual = () => (tipo === 'areas' ? 'areas' : (typeof pasar !== 'undefined' && pasar.activo) ? 'pasar' : 'zonas');
+  const marcarTabs = () => { const t = tabActual(); $$('[data-mz-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.mzTab === t))); const v = $('#view-mapa'); if (v) v.dataset.tab = t; };
   let modo = 'ver';
   let elegida = null;        // índice en la lista del tipo activo
   // ---------- Despacho del día (panel admin con servidor) ----------
   //  Recogida: pedidos por recoger, agrupados donde está el comercio. Entrega: pedidos abiertos, donde está el destino.
   //  El calor pinta cada localidad o UPZ según sus pedidos; al elegir una se reparten sus pedidos entre repartidores.
-  const despacho = () => API && !puedeAreas;
+  const despacho = () => API && !esSistema;
   let modoOp = 'entrega', nombres = true, CONTEOS = new Map();
   let dsp = { clave: '', pedidos: [], cargando: false, forma: 'iguales', elegidos: new Set(), cambios: new Map() };
   const capaApi = () => (division === 'upz' ? 'upz' : 'localidad');
@@ -849,7 +851,7 @@ COMMIT;
     if (capas.localidades) {
       territorio.forEach((t, i) => {
         trazar(t);
-        if (despacho() && capas.calor) {   // calor por territorio: más intenso donde hay más pedidos
+        if (despacho() && capas.calor && tipo !== 'areas') {   // calor por territorio: más intenso donde hay más pedidos
           const c = CONTEOS.get(t.id), max = Math.max(1, ...[...CONTEOS.values()].map((x) => x.total));
           const k = c ? c.total / max : 0;
           ctx.fillStyle = k ? colorCalor(k) : 'rgba(127,120,180,.06)'; ctx.fill('evenodd');
@@ -1011,9 +1013,10 @@ COMMIT;
       const n = zonas.filter((z) => z.municipio === a.id).length, act = elegida === i;
       return `<li><button type="button" class="mz-fila${act ? ' activa' : ''}" data-mz-area="${i}" aria-pressed="${act}">
         <span class="mz-fila-top"><b><i class="mz-punto" style="--c:${a.activa === false ? '#FF6B83' : '#B5DB2E'}"></i>${esc(a.nombre)}</b>${a.activa === false ? '<span class="mz-nivel" data-nivel="caliente">Inactiva</span>' : ''}</span>
-        <span class="mz-fila-datos"><span>${pesos(a.tarifa)}</span><span>${n} zona${n === 1 ? '' : 's'}</span><span>${areaKm2(a).toFixed(0)} km²</span></span>
+        <span class="mz-fila-datos"><span>${pesos(a.tarifa)}</span>${despacho() ? '' : `<span>${n} zona${n === 1 ? '' : 's'}</span>`}<span>${areaKm2(a).toFixed(0)} km²</span></span>
       </button></li>`;
     }).join('') : '<li class="mz-vacio">No hay áreas. Crea una con <b>+ Nueva área</b>.</li>';
+    if (despacho()) box.insertAdjacentHTML('afterbegin', `<li class="mz-areas-acc"><button type="button" class="mz-btn-lima" data-mz-modo="dibujar">+ Nueva área</button>${modo !== 'ver' ? '<button type="button" class="btn-ghost" data-mz-modo="ver">Listo</button>' : '<button type="button" class="btn-ghost" data-mz-modo="editar">Editar límites</button>'}</li>`);
   }
   function pintarLista() {
     const box = $('#mz-lista');
@@ -1542,13 +1545,15 @@ COMMIT;
       // Pestañas del panel
       const tab = e.target.closest('[data-mz-tab]');
       if (tab) {
-        const quiere = tab.dataset.mzTab === 'pasar';
-        if (quiere !== pasar.activo) {
-          pasar.activo = quiere; pasar.sel = new Set();
-          if (quiere) { elegida = null; cargarPasar(); } else pintarDetalle();
-          pintarLista();
-        }
-        marcarTabs(); return;
+        const t = tab.dataset.mzTab;
+        if (t === tabActual()) return;
+        pasar.activo = t === 'pasar'; pasar.sel = new Set();
+        dibujo = []; elegida = null;
+        if (t === 'areas') tipo = 'areas';
+        else if (tipo === 'areas') tipo = capas.localidades ? 'localidades' : 'reparto';
+        cambiarModo('ver');
+        if (t === 'pasar') cargarPasar();
+        marcarTabs(); pintarLista(); pintarDetalle(); arrancar(); return;
       }
       if (e.target.closest('[data-pasar-abrir]')) {
         pasar.activo = !pasar.activo; pasar.sel = new Set(); marcarTabs();
@@ -1786,7 +1791,8 @@ COMMIT;
   });
 
   function montar(opc = {}) {
-    if (opc.areas) puedeAreas = true;   // panel de sistema: también edita las áreas
+    if (opc.areas) { puedeAreas = true; esSistema = true; }
+    if (API) puedeAreas = true;   // el admin de operación edita las áreas desde la pestaña Áreas
     if (!montado) {
       montado = true;
       canvas = $('#mz-mapa'); ctx = canvas.getContext('2d');

@@ -11,14 +11,18 @@ Entra el usuario técnico (`tecnico`), desde el mismo login del admin; en el pan
 
 ## Secciones
 
-- **Estado**: salud general, alertas, CPU, memoria, disco, red, servicios (Nginx, API, PostgreSQL, Redis, fail2ban) y sitios.
-- **Recursos**: gráficas de CPU, memoria y red en vivo (cada 5 s) o de 24 h; carga, conexiones a la base y disco libre.
-- **Canales**: el "Estado de los servicios" que muestra la página de mantenimiento (tabla `estado_canales`).
+- **Estado**, con tres pestañas:
+  - *Resumen*: salud general, alertas, CPU, memoria, disco, red, servicios y sitios.
+  - *Recursos*: gráficas de CPU, memoria y red en vivo (cada 5 s) o de 24 h.
+  - *Canales*: el "Estado de los servicios" de la página de mantenimiento (tabla `estado_canales`).
 - **Mantenimiento**: poner un sitio en mantenimiento ya, o programarlo con inicio, regreso y mensaje (tabla `mantenimientos`).
-- **Nginx**: habilitar o deshabilitar archivos de `sites-available`; "Probar y aplicar" corre `nginx -t` y recarga solo si pasa. La configuración no se edita aquí.
-- **Respaldos y HTTPS**: último respaldo, respaldar ahora y días que le quedan a cada certificado.
-- **Mapa** (`mapa.html`): el mismo mapa del admin, pero aquí también se editan las **áreas** (tabla `areas`): límite, nombre, tarifa del envío y si están activas. El admin solo edita zonas. Exporta e importa GeoJSON y genera el SQL de áreas y de zonas (las áreas se cargan primero). Por ahora se guarda en este navegador (`loentrego-areas-v1`) y el mapa del admin lee esas mismas áreas.
-- **Seguridad**: intentos de ingreso fallidos, IPs bloqueadas por fail2ban (con desbloquear) y errores 5xx recientes.
+- **Servidor**, con tres pestañas:
+  - *Respaldos y HTTPS*: último respaldo, respaldar ahora y días que le quedan a cada certificado.
+  - *Nginx*: solo lectura. Muestra los sitios y si están habilitados; cambiarlos o recargar se hace por SSH.
+  - *Seguridad*: intentos de ingreso fallidos, IPs bloqueadas por fail2ban y errores 5xx recientes.
+- **Contacto y redes** y **Administradores**.
+
+Las áreas de cobertura (límite, nombre, tarifa, activa) ya no se editan aquí: el admin de operación las edita en su mapa, pestaña **Áreas** (`PUT /api/admin/areas`).
 
 ## Datos
 
