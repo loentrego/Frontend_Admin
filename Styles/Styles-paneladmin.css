@@ -1665,3 +1665,31 @@ body[data-vista="mapa"] .topbar .account { position: absolute; right: 0; top: 50
 .cu-cabeza .cu-invitar { flex: 0 0 auto; }
 .cu-der { display: flex; align-items: center; gap: 10px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
 .cu-der .cu-per { margin-left: 0; }
+/* ===== Cuentas: la barra nunca se parte; en pantallas medianas se compacta ===== */
+.cu-cabeza .cu-fila { flex-wrap: nowrap; }
+.cu-der { flex-wrap: nowrap; min-width: 0; }
+@media (max-width: 1420px) {
+  .cu-cabeza .cu-inv-txt { display: none; }
+  .cu-cabeza .cu-tipo button { padding: 6px 12px 6px 8px; gap: 8px; }
+  .cu-cabeza .cu-tipo button svg { width: 30px; height: 30px; padding: 6px; }
+  .cu-per-btn { gap: 8px; padding: 6px 10px 6px 7px; }
+  .cu-per-btn > svg:first-child { width: 26px; height: 26px; padding: 5px; }
+}
+@media (max-width: 1240px) {
+  .cu-cabeza .cu-tipo small { display: none; }
+  .cu-per-txt small { display: none; }
+  .cu-per-txt b { min-width: 0; }
+  .cu-cabeza .cu-inv-btn { padding: 7px 10px; }
+}
+/* tableta y celular: ahí sí baja a dos filas, ordenado */
+@media (max-width: 900px) {
+  .cu-cabeza .cu-fila { flex-wrap: wrap; }
+  .cu-der { width: 100%; justify-content: space-between; margin-left: 0; }
+}
+.cu-cabeza .cu-tipo, .cu-per, .cu-invitar { flex-shrink: 0; }
+.cu-cabeza .cu-tipo button svg { flex-shrink: 0; }
+@media (max-width: 1100px) {
+  .cu-cabeza .cu-tipo button svg, .cu-per-btn > svg:first-child { display: none; }
+  .cu-cabeza .cu-tipo button { padding: 8px 12px; }
+  .cu-cabeza .cu-fila { gap: 8px; }
+}
