@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../Styles/Styles-paneladmin.css?v=60">
+<link rel="stylesheet" href="../Styles/Styles-paneladmin.css?v=62">
 <script>(function(){var t=localStorage.getItem('loentrego-admin-tema')||'auto';document.documentElement.dataset.tema=t;})();</script>
 <script src="../Scripts/sesion.js?v=3"></script>
 <script>window.LEYo = LESesion.proteger({ mostrar: false, operacion: true });   /* se muestra cuando el panel ya tiene los datos */</script>
@@ -152,15 +152,21 @@
               <span><b>Comercios</b><small data-cu-n="comercios">—</small></span>
             </button>
           </div>
-          <div class="cu-periodo cu-periodo-mini" role="group" aria-label="Periodo de las métricas">
-            <span class="cu-periodo-txt">Métricas <span data-st-txt>del día</span></span>
-            <div class="seg seg-sm">
-              <button type="button" data-st-periodo="dia" aria-pressed="true">Día</button>
-              <button type="button" data-st-periodo="semana" aria-pressed="false">Semana</button>
-              <button type="button" data-st-periodo="mes" aria-pressed="false">Mes</button>
-              <button type="button" data-st-periodo="6m" aria-pressed="false">6 meses</button>
-              <button type="button" data-st-periodo="ano" aria-pressed="false">Año</button>
-              <button type="button" data-st-periodo="historico" aria-pressed="false">Todo</button>
+          <div class="cu-der">
+          <div class="cu-per">
+            <button type="button" class="cu-per-btn" aria-haspopup="true" aria-expanded="false" aria-controls="cu-per-menu" title="Periodo de las métricas">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+              <span class="cu-per-txt"><small>Métricas</small><b data-per-corto>Hoy</b></span>
+              <svg class="cu-per-flecha" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+            </button>
+            <div class="cu-per-menu" id="cu-per-menu" role="menu" hidden>
+              <span class="visually-hidden">Métricas <span data-st-txt>del día</span></span>
+              <button type="button" role="menuitemradio" data-st-periodo="dia" aria-pressed="true">Hoy</button>
+              <button type="button" role="menuitemradio" data-st-periodo="semana" aria-pressed="false">Esta semana</button>
+              <button type="button" role="menuitemradio" data-st-periodo="mes" aria-pressed="false">Este mes</button>
+              <button type="button" role="menuitemradio" data-st-periodo="6m" aria-pressed="false">Últimos 6 meses</button>
+              <button type="button" role="menuitemradio" data-st-periodo="ano" aria-pressed="false">Este año</button>
+              <button type="button" role="menuitemradio" data-st-periodo="historico" aria-pressed="false">Todo el histórico</button>
             </div>
           </div>
           <div class="cu-invitar" aria-label="Añadir con un enlace de registro" title="Enlace de un solo uso, vale 24 horas. Se copia solo al crearlo.">
@@ -174,6 +180,7 @@
               <p class="cu-enl-tit">Enlaces sin usar <small>· vencen a las 24 h</small></p>
               <ul class="cu-enl-lista" id="links"></ul>
             </div>
+          </div>
           </div>
         </div>
         <div class="kpis st-kpis cu-kpis" id="rep-kpis" data-cu-bloque="repartidores"></div>
@@ -292,6 +299,6 @@
 
 <script src="../Scripts/vendor/polygon-clipping.min.js"></script>
 <script src="../Scripts/mapa-zonas.js?v=52"></script>
-<script src="../Scripts/Scripts-paneladmin.js?v=42"></script>
+<script src="../Scripts/Scripts-paneladmin.js?v=44"></script>
 </body>
 </html>

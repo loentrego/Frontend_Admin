@@ -502,6 +502,12 @@
   }
   // Periodo de las métricas de Repartidores y Comercios. "Día" sale de los pedidos reales;
   // lo demás es de ejemplo hasta tener el backend (vistas v_metricas_repartidor y v_metricas_comercio).
+  function abrirPeriodo(abrir) {
+    const m = $('#cu-per-menu'), b = $('.cu-per-btn'); if (!m || !b) return;
+    m.hidden = !abrir; b.setAttribute('aria-expanded', String(abrir));
+  }
+  document.addEventListener('click', (e) => { if (!e.target.closest('.cu-per')) abrirPeriodo(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') abrirPeriodo(false); });
   const PERIODOS_ST = { dia: ['del día', 'hoy', 1], semana: ['de la semana', 'en la semana', 6.2], mes: ['del mes', 'en el mes', 26], '6m': ['del semestre', 'en el semestre', 150], ano: ['del año', 'en el año', 300], historico: ['de todo el histórico', 'en total', 520] };
   let stPeriodo = 'dia';
   function enPeriodo(id, base, hoy) {
@@ -526,7 +532,7 @@
     }
     const txt = `<b>${s.total.toLocaleString('es-CO')}</b> pedidos ${corto}`;
     return conBarra
-      ? `<div class="st-hoy"><span>${txt}</span><span class="st-pct">${s.efectividad}%</span></div><span class="st-barra"><i style="--w:${s.efectividad}%"></i></span>`
+      ? `<div class="st-hoy"><span>${txt}</span><span class="st-pct">${s.efectividad === null ? '—' : s.efectividad + '%'}</span></div><span class="st-barra"><i style="--w:${s.efectividad || 0}%"></i></span>`
       : `<span>${txt}</span>`;
   }
   function kpisPeriodo(lista, sel, quien) {
@@ -537,6 +543,8 @@
     const [, corto] = PERIODOS_ST[stPeriodo];
     $$('[data-st-txt]').forEach((el) => { el.textContent = PERIODOS_ST[stPeriodo][0]; });
     $$('[data-st-periodo]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.stPeriodo === stPeriodo)));
+    const perCorto = { dia: 'Hoy', semana: 'Semana', mes: 'Mes', '6m': '6 meses', ano: 'Año', historico: 'Todo' }[stPeriodo];
+    $$('[data-per-corto]').forEach((el) => { el.textContent = perCorto; });
     $(sel).innerHTML = `
       <div class="kpi kpi-hero"><span class="kpi-label">${quien} con pedidos</span><span class="kpi-value">${activos}<small style="font-size:.5em;opacity:.7"> / ${lista.length}</small></span><span class="kpi-foot">${corto}</span></div>
       <div class="kpi" data-tono="cielo"><span class="kpi-label">Pedidos</span><span class="kpi-value">${t.total.toLocaleString('es-CO')}</span><span class="kpi-foot">${stPeriodo === 'dia' ? `${t.curso} en curso` : corto}</span></div>
@@ -977,7 +985,8 @@
     if (el) { const fn = actions[el.dataset.action]; if (fn) { e.preventDefault(); fn(el, e); } return; }
     const rp = e.target.closest('[data-res-periodo]');
     const sp = e.target.closest('[data-st-periodo]');
-    if (sp) { stPeriodo = sp.dataset.stPeriodo; renderCuentas(); return; }
+    if (sp) { stPeriodo = sp.dataset.stPeriodo; abrirPeriodo(false); renderCuentas(); return; }
+    if (e.target.closest('.cu-per-btn')) { abrirPeriodo($('#cu-per-menu').hidden); return; }
     const cu = e.target.closest('[data-cuenta]');
     if (cu) { cuentaTipo = cu.dataset.cuenta; renderCuentas(); return; }
     if (rp) { resPeriodo = rp.dataset.resPeriodo; $$('[data-res-periodo]').forEach((b) => b.setAttribute('aria-pressed', String(b === rp))); renderResumen(); countUp($('#view-resumen')); return; }
