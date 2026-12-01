@@ -1757,6 +1757,7 @@ COMMIT;
     const per = document.getElementById('mz-periodo'), barra = document.querySelector('.topbar');
     const tit = document.querySelector('.topbar .topbar-title'), buscar = document.querySelector('.topbar .search');
     if (!per || !barra || !tit || !buscar || !despacho()) return;
+    if (per.closest('.mzp-mando')) return;   // en el mapa de despacho el periodo vive en el panel de la derecha
     if (!casaPeriodo) {
       casaPeriodo = per.parentElement;
       // Su propio escuchador: así funciona dentro o fuera del mapa, sin que el del mapa lo cuente dos veces

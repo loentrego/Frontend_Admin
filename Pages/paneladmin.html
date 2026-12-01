@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../Styles/Styles-paneladmin.css?v=52">
+<link rel="stylesheet" href="../Styles/Styles-paneladmin.css?v=53">
 <script>(function(){var t=localStorage.getItem('loentrego-admin-tema')||'auto';document.documentElement.dataset.tema=t;})();</script>
 <script src="../Scripts/sesion.js?v=3"></script>
 <script>window.LEYo = LESesion.proteger({ mostrar: false, operacion: true });   /* se muestra cuando el panel ya tiene los datos */</script>
@@ -181,47 +181,35 @@
         <canvas id="mz-mapa" role="img" aria-label="Mapa de Bogotá, Funza y Soacha con localidades o UPZ y los pedidos por recoger o entregar"></canvas>
         <div class="mz-tip" id="mz-tip" hidden></div>
 
-        <!-- Barra de mando: qué se reparte y qué capas se ven (el periodo sube a la barra superior) -->
-        <div class="mz-flota mz-arriba-izq mz-mando">
-          <div class="mz-seg-op" role="group" aria-label="Qué se reparte">
-            <button type="button" data-modo-op="recogida" aria-pressed="false" title="Dónde hay que recoger">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5 4.5 4h15L21 9.5M3 9.5h18M5 12v8h14v-8"/><path d="M12 13v5M9.5 15.5 12 18l2.5-2.5"/></svg>Recogida
-            </button>
-            <button type="button" data-modo-op="entrega" aria-pressed="true" title="A dónde hay que llevar">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.1-7-11.5a7 7 0 1 1 14 0C19 14.9 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Entrega
-            </button>
-          </div>
-          <span class="mz-mando-sep" aria-hidden="true"></span>
-          <div class="mz-capas-wrap">
-            <button type="button" class="mz-capas-btn" data-capas-abrir aria-expanded="false" aria-controls="mz-capas-pop">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></svg>
-              <span>Capas</span><small id="mz-capas-res">Localidades · Calor</small>
-              <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-            </button>
-            <div class="mz-capas-pop" id="mz-capas-pop" hidden>
-              <p class="mz-pop-tit">Dividir el mapa por</p>
-              <div class="mz-pop-seg" role="group" aria-label="División">
+        <!-- Panel: dos pestañas (repartir por zona / pasar pedidos entre repartidores) -->
+        <aside class="mz-flota mz-panel" aria-label="Despacho">
+          <section class="mzp-mando" aria-label="Qué ver en el mapa">
+            <div class="mzp-op" role="group" aria-label="Qué se reparte">
+              <button type="button" data-modo-op="recogida" aria-pressed="false" title="Dónde hay que recoger">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5 4.5 4h15L21 9.5M3 9.5h18M5 12v8h14v-8"/><path d="M12 13v5M9.5 15.5 12 18l2.5-2.5"/></svg>Recogida
+              </button>
+              <button type="button" data-modo-op="entrega" aria-pressed="true" title="A dónde hay que llevar">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.1-7-11.5a7 7 0 1 1 14 0C19 14.9 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Entrega
+              </button>
+            </div>
+            <div class="mzp-periodo" id="mz-periodo" role="group" aria-label="Periodo">
+              <button type="button" data-periodo="hoy" aria-pressed="true">1 día</button>
+              <button type="button" data-periodo="semana" aria-pressed="false">1 sem.</button>
+              <button type="button" data-periodo="mes" aria-pressed="false">1 mes</button>
+              <button type="button" data-periodo="semestre" aria-pressed="false">6 meses</button>
+              <button type="button" data-periodo="anio" aria-pressed="false">1 año</button>
+              <button type="button" data-periodo="historico" aria-pressed="false">Todo</button>
+            </div>
+            <div class="mzp-capas" role="group" aria-label="Capas del mapa">
+              <div class="mzp-div">
                 <button type="button" data-capa="localidades" aria-pressed="true">Localidades</button>
                 <button type="button" data-capa="upz" aria-pressed="false" title="Unidades de Planeamiento Zonal de Bogotá (en Soacha y Funza, sus comunas y sectores)">UPZ</button>
               </div>
-              <p class="mz-pop-tit">Ver</p>
-              <button type="button" class="mz-pop-sw" data-capa="calor" aria-pressed="true"><span>Calor<small>más intenso donde hay más pedidos</small></span><i aria-hidden="true"></i></button>
-              <button type="button" class="mz-pop-sw" data-nombres aria-pressed="true"><span>Nombres<small>de cada localidad o UPZ</small></span><i aria-hidden="true"></i></button>
+              <button type="button" class="mzp-sw" data-capa="calor" aria-pressed="true" title="Más intenso donde hay más pedidos"><i aria-hidden="true"></i>Calor</button>
+              <button type="button" class="mzp-sw" data-nombres aria-pressed="true" title="Nombres de cada localidad o UPZ"><i aria-hidden="true"></i>Nombres</button>
             </div>
-          </div>
-          <div class="seg seg-sm" id="mz-periodo" role="group" aria-label="Periodo">
-            <button type="button" data-periodo="hoy" aria-pressed="true">1 día</button>
-            <button type="button" data-periodo="semana" aria-pressed="false">1 semana</button>
-            <button type="button" data-periodo="mes" aria-pressed="false">1 mes</button>
-            <button type="button" data-periodo="semestre" aria-pressed="false">1 semestre</button>
-            <button type="button" data-periodo="anio" aria-pressed="false">1 año</button>
-            <button type="button" data-periodo="historico" aria-pressed="false">Histórico</button>
-          </div>
-          <input type="file" id="mz-archivo" accept=".geojson,.json,application/geo+json,application/json" hidden>
-        </div>
-
-        <!-- Panel: dos pestañas (repartir por zona / pasar pedidos entre repartidores) -->
-        <aside class="mz-flota mz-panel" aria-label="Despacho">
+            <input type="file" id="mz-archivo" accept=".geojson,.json,application/geo+json,application/json" hidden>
+          </section>
           <nav class="mzp-tabs" role="tablist" aria-label="Herramientas de despacho">
             <button type="button" role="tab" data-mz-tab="zonas" aria-selected="true">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4-6 2.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5Z"/><path d="M9 4v13.5M15 6.5V20"/></svg>Por zona
@@ -282,7 +270,7 @@
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <script src="../Scripts/vendor/polygon-clipping.min.js"></script>
-<script src="../Scripts/mapa-zonas.js?v=46"></script>
+<script src="../Scripts/mapa-zonas.js?v=47"></script>
 <script src="../Scripts/Scripts-paneladmin.js?v=35"></script>
 </body>
 </html>
