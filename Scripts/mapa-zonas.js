@@ -605,10 +605,17 @@ COMMIT;
       dsp.clave = ''; cargarConteos();
     }).catch(() => { delete cacheDivision[d]; aviso(d === 'upz' ? 'No se pudieron cargar las UPZ.' : 'No se pudieron cargar las localidades.', 'error'); });
   }
-  const marcarCapas = () => $$('[data-capa]').forEach((b) => {
-    const on = b.dataset.capa === 'calor' ? capas.calor : capas.localidades && division === b.dataset.capa;
-    b.setAttribute('aria-pressed', String(on));
-  });
+  const marcarCapas = () => {
+    $$('[data-capa]').forEach((b) => {
+      const on = b.dataset.capa === 'calor' ? capas.calor : capas.localidades && division === b.dataset.capa;
+      b.setAttribute('aria-pressed', String(on));
+    });
+    // Resumen en el botón "Capas": qué división y si hay calor
+    const res = document.getElementById('mz-capas-res');
+    if (res) res.textContent = [capas.localidades ? (division === 'upz' ? 'UPZ' : 'Localidades') : 'Sin división', capas.calor ? 'Calor' : null].filter(Boolean).join(' · ');
+  };
+  // Pestañas del panel: "Por zona" o "Pasar pedidos"
+  const marcarTabs = () => $$('[data-mz-tab]').forEach((b) => b.setAttribute('aria-selected', String((b.dataset.mzTab === 'pasar') === !!(typeof pasar !== 'undefined' && pasar.activo))));
   let modo = 'ver';
   let elegida = null;        // índice en la lista del tipo activo
   // ---------- Despacho del día (panel admin con servidor) ----------
@@ -1123,8 +1130,7 @@ COMMIT;
     const opciones = (sel, quitar) => `<option value="">Elegir…</option>` + reps.filter((r) => r.id !== quitar)
       .map((r) => `<option value="${esc(r.id)}"${sel === r.id ? ' selected' : ''}>${esc(r.nombre)}</option>`).join('');
     box.innerHTML = `
-      <header class="mz-det-cab"><div><small>${modoOp === 'recogida' ? 'Recogidas' : 'Entregas'} · cambia con el botón de arriba</small><h3>Pasar pedidos</h3></div>
-        <button type="button" class="mz-cerrar" data-pasar-abrir aria-label="Cerrar">×</button></header>
+      <header class="mz-det-cab"><div><small>${modoOp === 'recogida' ? 'Recogidas' : 'Entregas'} · cambia arriba con Recogida / Entrega</small><h3>Pasar pedidos</h3></div></header>
       <div class="pas-de-a">
         <label>De<select class="select" data-pas-de>${opciones(pasar.de, '')}</select></label>
         <span class="pas-flecha" aria-hidden="true">→</span>
@@ -1423,7 +1429,7 @@ COMMIT;
     if (!o) { elegida = null; }
     else if (o.t === tipo && o.i === elegida && modo === 'ver') elegida = null;
     else { tipo = o.t; elegida = o.i; }
-    if (elegida !== null && pasar.activo) { pasar.activo = false; $$('[data-pasar-abrir].mz-pasar-btn').forEach((b) => b.setAttribute('aria-pressed', 'false')); }
+    if (elegida !== null && pasar.activo) { pasar.activo = false; marcarTabs(); }
     pintarLista(); pintarDetalle();
   }
   // Zoom animado: se interpola hacia el destino en ~320 ms (suavizado)
@@ -1530,8 +1536,22 @@ COMMIT;
       pintarDetalle();
     });
     vista.addEventListener('click', (e) => {
+      // Menú de capas
+      const ca = e.target.closest('[data-capas-abrir]');
+      if (ca) { const pop = document.getElementById('mz-capas-pop'); pop.hidden = !pop.hidden; ca.setAttribute('aria-expanded', String(!pop.hidden)); return; }
+      // Pestañas del panel
+      const tab = e.target.closest('[data-mz-tab]');
+      if (tab) {
+        const quiere = tab.dataset.mzTab === 'pasar';
+        if (quiere !== pasar.activo) {
+          pasar.activo = quiere; pasar.sel = new Set();
+          if (quiere) { elegida = null; cargarPasar(); } else pintarDetalle();
+          pintarLista();
+        }
+        marcarTabs(); return;
+      }
       if (e.target.closest('[data-pasar-abrir]')) {
-        pasar.activo = !pasar.activo; pasar.sel = new Set();
+        pasar.activo = !pasar.activo; pasar.sel = new Set(); marcarTabs();
         $$('[data-pasar-abrir].mz-pasar-btn').forEach((b) => b.setAttribute('aria-pressed', String(pasar.activo)));
         if (pasar.activo) { elegida = null; cargarPasar(); } else pintarDetalle();
         pintarLista(); return;
@@ -1588,7 +1608,7 @@ COMMIT;
       if (filaLoc) {
         const i = Number(filaLoc.dataset.mzLoc);
         if (tipo === 'localidades' && elegida === i) elegida = null; else { tipo = 'localidades'; elegida = i; encuadrar(territorio[i]); }
-        if (pasar.activo) { pasar.activo = false; document.querySelectorAll('.mz-pasar-btn').forEach((b) => b.setAttribute('aria-pressed', 'false')); }
+        if (pasar.activo) { pasar.activo = false; marcarTabs(); }
         pintarLista(); pintarDetalle(); arrancar(); return;
       }
       const filaA = e.target.closest('[data-mz-area]');
@@ -1755,6 +1775,14 @@ COMMIT;
     if (hueco < 8 || seBaja) { per.classList.remove('compacto', 'en-cabecera'); casaPeriodo.appendChild(per); }
   }
   window.addEventListener('resize', () => requestAnimationFrame(ubicarPeriodo));
+  document.addEventListener('click', (e) => {
+    const pop = document.getElementById('mz-capas-pop');
+    if (pop && !pop.hidden && !e.target.closest('.mz-capas-wrap')) { pop.hidden = true; document.querySelector('[data-capas-abrir]')?.setAttribute('aria-expanded', 'false'); }
+  });
+  document.addEventListener('keydown', (e) => {
+    const pop = document.getElementById('mz-capas-pop');
+    if (e.key === 'Escape' && pop && !pop.hidden) { pop.hidden = true; document.querySelector('[data-capas-abrir]')?.setAttribute('aria-expanded', 'false'); }
+  });
 
   function montar(opc = {}) {
     if (opc.areas) puedeAreas = true;   // panel de sistema: también edita las áreas
@@ -1782,7 +1810,7 @@ COMMIT;
       });
     }
     tipo = 'reparto'; cambiarModo(modo); pintarPaneles(); arrancar();
-    requestAnimationFrame(ubicarPeriodo);
+    requestAnimationFrame(ubicarPeriodo); marcarCapas(); marcarTabs();
     if (despacho()) { cargarConteos(); if (!montar.refresco) montar.refresco = setInterval(() => { if (!document.hidden && canvas.offsetParent !== null) cargarConteos(); }, 30000); }
     requestAnimationFrame(() => { medir(); arrancar(); });
   }
