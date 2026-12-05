@@ -458,7 +458,8 @@
         <div><dt>Notas</dt><dd>${esc(o.notas) || 'Sin notas'}</dd></div>
       </dl>`;
   }
-  // Soporte en el servidor: solo los pasos que la base permite, y cambiar quién recoge o quién entrega mientras esté abierto
+  // Soporte en el servidor: solo los pasos que la base permite, y cambiar quién recoge mientras esté por recoger.
+  // Quién entrega solo se ve: lo toma el repartidor escaneando en bodega.
   function drawerSoporte(o) {
     const sig = SIGUIENTES[o.estado] || [];
     const abierto = !FINALES.includes(o.estado);
@@ -470,8 +471,8 @@
       </div>` : `<p class="muted">El pedido está ${ESTADOS[o.estado].label.toLowerCase()} y ya no se modifica.</p>`}
       <p class="label"><label for="reasignar-recoge">Recoge</label></p>
       <select id="reasignar-recoge" class="select" ${o.estado === 'por_recoger' ? '' : 'disabled'}>${opciones(o.repartidor_recoge_id)}</select>
-      <p class="label"><label for="reasignar-entrega">Entrega</label></p>
-      <select id="reasignar-entrega" class="select" ${['por_recoger', 'recogido', 'en_bodega'].includes(o.estado) ? '' : 'disabled'}>${opciones(o.repartidor_entrega_id)}</select>`;
+      <p class="label">Entrega</p>
+      <p class="muted">${o.repartidor_entrega_id ? esc(o.repartidor_entrega || rider(o.repartidor_entrega_id).nombre) : 'Sin tomar: el repartidor lo toma escaneando la guía en bodega'}</p>`;
   }
   function openDrawer(id) {
     currentId = id;
@@ -1135,8 +1136,8 @@
     }
   });
   document.addEventListener('change', (e) => {
-    if (API && (e.target.id === 'reasignar-recoge' || e.target.id === 'reasignar-entrega')) {
-      const campo = e.target.id === 'reasignar-recoge' ? 'repartidor_recoge_id' : 'repartidor_entrega_id';
+    if (API && e.target.id === 'reasignar-recoge') {
+      const campo = 'repartidor_recoge_id';
       LESesion.pedir('PATCH', `/api/admin/pedidos/${currentId}`, { [campo]: e.target.value })
         .then((p) => { ponerPedido(p); toast(`${p.codigo}: ${campo === 'repartidor_recoge_id' ? 'recoge' : 'entrega'} ${rider(e.target.value).nombre}`); })
         .catch((err) => { toast(err.message, 'error'); renderDrawer(); });

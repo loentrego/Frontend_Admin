@@ -1837,3 +1837,8 @@ body[data-vista="mapa"] .topbar .account { position: absolute; right: 0; top: 50
 .mz-v2 .mzp-sw-pines[aria-pressed="true"] i { background: #E6007E; }
 #view-mapa:has([data-modo-op="recogida"][aria-pressed="true"]) .mzp-sw-pines { display: none; }
 #view-mapa:has(.mzp-sw-pines[aria-pressed="false"]) .mz-escala::after { display: none; }
+/* Entregas (solo ver): quién tomó cada pedido escaneando en bodega */
+.dsp-quien { display: grid; justify-items: end; min-width: 0; text-align: right; }
+.dsp-quien b { font-size: 0.8125rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.dsp-quien b[style] { color: var(--c); }
+.dsp-quien small { color: var(--muted); font-size: 0.6875rem; }

@@ -1107,7 +1107,7 @@ COMMIT;
     const sinAsignar = st.reduce((n, x) => n + x.sinAsignar, 0);
     const reTot = modoOp === 'entrega' ? territorio.reduce((n, t) => n + ((CONTEOS.get(t.id) || {}).reintentos || 0), 0) : 0;
     box.innerHTML = (reTot ? `<li class="mz-sep mz-noent"><b><i class="mz-cuadrito" aria-hidden="true"></i>${fmt(reTot)} no entregado${reTot === 1 ? '' : 's'} para volver a despachar</b><small>el pin fucsia en el mapa los ubica</small></li>` : '')
-      + (sinAsignar ? `<li class="mz-sep"><b>${fmt(sinAsignar)} pedido${sinAsignar === 1 ? '' : 's'} sin ${modoOp === 'recogida' ? 'quién los recoja' : 'quién los entregue'}</b><small>elige una para repartir</small></li>` : '')
+      + (sinAsignar ? `<li class="mz-sep"><b>${fmt(sinAsignar)} pedido${sinAsignar === 1 ? '' : 's'} sin ${modoOp === 'recogida' ? 'quién los recoja' : 'quién los entregue'}</b><small>${modoOp === 'recogida' ? 'elige una para repartir' : 'esperan que un repartidor los escanee en bodega'}</small></li>` : '')
       + (orden.length ? orden.map((i) => {
         const t = territorio[i], s2 = st[i], act = tipo === 'localidades' && elegida === i;
         return `<li><button type="button" class="mz-fila${act ? ' activa' : ''}" data-mz-loc="${i}" aria-pressed="${act}">
@@ -1128,6 +1128,7 @@ COMMIT;
         .catch((e) => { dsp.cargando = false; aviso(e.message, 'error'); pintarDetalle(); });
     }
     const s = statsLocalidad(t), ped = dsp.pedidos, col = colRep(), reps = riders();
+    const soloVer = modoOp === 'entrega';   // las entregas no se asignan: cada repartidor escanea en bodega lo que va a llevar
     const accion = modoOp === 'recogida' ? 'recoger' : 'entregar';
     const actual = (p) => (dsp.cambios.has(p.id) ? dsp.cambios.get(p.id) : p[col]);
     const cuenta = new Map(); ped.forEach((p) => { const k = actual(p) || ''; cuenta.set(k, (cuenta.get(k) || 0) + 1); });
@@ -1136,6 +1137,12 @@ COMMIT;
     let cuerpo;
     if (dsp.cargando) cuerpo = '<p class="mz-vacio">Cargando pedidos…</p>';
     else if (!ped.length) cuerpo = `<p class="mz-vacio">No hay pedidos abiertos para ${accion} aquí.</p>`;
+    else if (soloVer) {
+      const est = { por_recoger: 'Por recoger', recogido: 'Recogido', en_bodega: 'En bodega', en_reparto: 'En reparto', devolucion: 'Devolución' };
+      cuerpo = `<p class="dsp-ayuda">Las entregas no se asignan desde aquí: cada repartidor escanea en bodega la guía de los paquetes que va a llevar y quedan a su nombre.</p>
+        <ul class="dsp-lista">${ped.map((p) => `<li${p.reintentos ? ' class="dsp-noent"' : ''}><span class="dsp-ped"><b>${p.reintentos ? `<i class="mz-cuadrito" title="No entregado · intento ${p.reintentos + 1}"></i>` : ''}${esc(p.destinatario_nombre)}</b><small>${esc(p.direccion)} · ${esc(guiaB(p.codigo))}</small></span>
+          <span class="dsp-quien"><b${p[col] ? ` style="--c:${riderColor(p[col])}"` : ''}>${p[col] ? esc(riderNombre(p[col])) : 'Sin tomar'}</b><small>${est[p.estado] || esc(p.estado)}</small></span></li>`).join('')}</ul>`;
+    }
     else if (!reps.length) cuerpo = '<p class="mz-consejo alerta">No hay repartidores activos. Regístralos con un enlace en <b>Enlaces</b>.</p>';
     else if (dsp.forma === 'iguales') {
       const ids = [...dsp.elegidos];
@@ -1158,7 +1165,7 @@ COMMIT;
         <div data-tono="cielo"><dt>Pedidos ${textoPeriodo()}</dt><dd>${fmt(s.pedidos)}</dd></div><div data-tono="lavanda"><dt>Abiertos</dt><dd>${fmt(s.abiertos)}</dd></div><div data-tono="coral"><dt>Sin asignar</dt><dd>${fmt(s.sinAsignar)}</dd></div>
       </dl>
       ${barra}
-      ${ped.length && reps.length ? `<div class="seg seg-sm dsp-forma" role="group" aria-label="Cómo repartir">
+      ${ped.length && reps.length && !soloVer ? `<div class="seg seg-sm dsp-forma" role="group" aria-label="Cómo repartir">
         <button type="button" data-dsp-forma="iguales" aria-pressed="${dsp.forma === 'iguales'}">Partes iguales</button>
         <button type="button" data-dsp-forma="especifico" aria-pressed="${dsp.forma === 'especifico'}">Específico</button></div>` : ''}
       ${cuerpo}`;
@@ -1173,6 +1180,10 @@ COMMIT;
         <button type="button" data-pas-forma="rep" aria-pressed="${pasar.forma === 'rep'}">De un repartidor</button>
         <button type="button" data-pas-forma="uno" aria-pressed="${pasar.forma === 'uno'}">Un pedido</button>
       </div>`;
+    if (modoOp === 'entrega') {
+      box.innerHTML = cab.replace(/<div class="pas-forma"[\s\S]*$/, '') + `<p class="dsp-ayuda">Las entregas no se pasan entre repartidores: cada uno escanea en bodega la guía de lo que va a llevar. Cambia arriba a <b>Recogida</b> para pasar recogidas.</p>`;
+      return;
+    }
     if (pasar.forma === 'uno') {
       const p = pasar.uno, col = colRep(), actual = p && p[col];
       const abierto = p && (modoOp === 'recogida' ? p.estado === 'por_recoger' : ['por_recoger', 'recogido', 'en_bodega'].includes(p.estado));
