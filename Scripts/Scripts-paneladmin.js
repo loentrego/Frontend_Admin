@@ -61,6 +61,9 @@
     return { ...p, historial: h, nombre: p.destinatario_nombre, telefono: p.destinatario_telefono, zona: '', repartidor: p.repartidor_entrega_id,
       motivo: p.novedad ? p.novedad.motivo : null, nota: p.novedad ? p.novedad.nota : null };
   }
+  // Fecha de entrega: la programada; si ya se entregó, el día en que se entregó de verdad
+  const fechaTxt = (d) => d.toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/Bogota' });
+  const fechaEntrega = (o) => (o.estado === 'entregado' && o.cerrado_en ? fechaTxt(new Date(o.cerrado_en)) : o.fecha_entrega ? fechaTxt(new Date(o.fecha_entrega + 'T12:00:00-05:00')) : '—');
   const ponerPedido = (p) => { const o = pedidoUI(p); const i = PEDIDOS.findIndex((x) => x.id === o.id); if (i >= 0) PEDIDOS[i] = o; else PEDIDOS.unshift(o); document.dispatchEvent(new CustomEvent('le:orders')); return o; };
   async function cargarPedidos() {
     PEDIDOS = (await LESesion.pedir('GET', '/api/admin/pedidos')).pedidos.map(pedidoUI);
@@ -454,6 +457,7 @@
       <p class="label">Datos</p>
       <dl class="data">
         <div><dt>Recibe</dt><dd>${esc(o.nombre)} · <a href="tel:+57${o.telefono}">${phone(o.telefono)}</a></dd></div>
+        <div><dt>Fecha de entrega</dt><dd>${fechaEntrega(o)}</dd></div>
         <div><dt>Comercio</dt><dd>${esc(o.comercio || '—')}</dd></div>
         <div><dt>Notas</dt><dd>${esc(o.notas) || 'Sin notas'}</dd></div>
       </dl>`;
