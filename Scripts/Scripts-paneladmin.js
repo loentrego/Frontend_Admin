@@ -350,10 +350,10 @@
         <span class="group-count">${mine.length} pedido${mine.length === 1 ? '' : 's'}</span></header>
         <div class="rows">${mine.map(orderRow).join('')}</div></section>`;
     }).join('') + (() => {
-      // Los que todavía no tienen quién los entregue (se reparten en Mapa → Entrega)
+      // Los que todavía nadie ha tomado para entregar: el repartidor los toma escaneando la guía en bodega
       const sin = list.filter((o) => !riderOf(o) || !RIDERS.some((r) => r.id === riderOf(o)));
       return sin.length ? `<section class="group"><header class="group-head"><span class="avatar rep">—</span>
-        <span><b>Sin asignar</b><small>se reparten en Mapa → Entrega</small></span>
+        <span><b>Sin tomar</b><small>el repartidor los toma escaneando la guía en bodega</small></span>
         <span class="group-count">${sin.length} pedido${sin.length === 1 ? '' : 's'}</span></header>
         <div class="rows">${sin.map(orderRow).join('')}</div></section>` : '';
     })();
@@ -460,7 +460,17 @@
         <div><dt>Fecha de entrega</dt><dd>${fechaEntrega(o)}</dd></div>
         <div><dt>Comercio</dt><dd>${esc(o.comercio || '—')}</dd></div>
         <div><dt>Notas</dt><dd>${esc(o.notas) || 'Sin notas'}</dd></div>
-      </dl>`;
+      </dl>
+      ${pruebaHTML(o)}`;
+  }
+  // Prueba de entrega: las tres fotos que toma el repartidor y cómo pagó el cliente
+  function pruebaHTML(o) {
+    if (!API || !(o.foto_lugar || o.foto_persona || o.foto_pago)) return '';
+    const pago = { efectivo: 'Efectivo', virtual: 'Virtual (transferencia)', ya_pagado: 'Ya estaba pagado' }[o.metodo_pago];
+    const foto = (k, t) => (o[`foto_${k}`] ? `<a class="prueba-foto" href="/api/pedidos/${o.id}/foto/${k}" target="_blank" rel="noopener"><img src="/api/pedidos/${o.id}/foto/${k}" alt="${t}" loading="lazy"><span>${t}</span></a>` : '');
+    return `<p class="label">Prueba de entrega</p>
+      <div class="prueba">${foto('lugar', 'Lugar')}${foto('persona', 'Quién recibió')}${foto('pago', 'Pago')}</div>
+      ${pago ? `<p class="muted">Pago: <b>${pago}</b></p>` : ''}`;
   }
   // Soporte en el servidor: solo los pasos que la base permite, y cambiar quién recoge mientras esté por recoger.
   // Quién entrega solo se ve: lo toma el repartidor escaneando en bodega.
@@ -752,7 +762,6 @@
       bodegaPase = r.pase;
       const acc = [
         ['recibir', r.recibir, 'Recibir', 'pedido', 'que trae de los comercios', 'cielo'],
-        ['entregar', r.entregar, 'Entregar', 'pedido', 'para repartir', 'lima'],
         ['devoluciones', r.devoluciones, 'Recibir', 'devolución', 'que no se pudieron entregar', 'coral'],
       ].filter((a) => a[1] > 0);
       const plural = (n, w) => `${n} ${w}${n === 1 ? '' : w.endsWith('n') ? 'es' : 's'}`;
