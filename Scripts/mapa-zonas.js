@@ -628,7 +628,7 @@ COMMIT;
   //  Recogida: pedidos por recoger, agrupados donde está el comercio. Entrega: pedidos abiertos, donde está el destino.
   //  El calor pinta cada localidad o UPZ según sus pedidos; al elegir una se reparten sus pedidos entre repartidores.
   const despacho = () => API && !esSistema;
-  let modoOp = 'recogida',   // el admin solo reparte recogidas: las entregas se las toma cada repartidor escaneando en bodega
+  let modoOp = 'recogida',   // Recogida: se reparte. Entrega: el mismo mapa solo para ver (cada repartidor escanea en bodega lo que lleva)
   nombres = true, verPines = true, CONTEOS = new Map();
   let dsp = { clave: '', pedidos: [], cargando: false, forma: 'iguales', elegidos: new Set(), cambios: new Map() };
   const capaApi = () => (division === 'upz' ? 'upz' : 'localidad');

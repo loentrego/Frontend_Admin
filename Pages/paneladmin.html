@@ -202,6 +202,15 @@
         <!-- Panel: dos pestañas (repartir por zona / pasar pedidos entre repartidores) -->
         <aside class="mz-flota mz-panel" aria-label="Despacho">
           <section class="mzp-mando" aria-label="Qué ver en el mapa">
+            <!-- Recogida: se reparte (se asigna quién recoge). Entrega: el mismo mapa, solo para ver; nadie asigna entregas -->
+            <div class="mzp-op" role="group" aria-label="Qué ver en el mapa">
+              <button type="button" data-modo-op="recogida" aria-pressed="true" title="Dónde hay que recoger · aquí se asigna quién recoge">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5 4.5 4h15L21 9.5M3 9.5h18M5 12v8h14v-8"/><path d="M12 13v5M9.5 15.5 12 18l2.5-2.5"/></svg>Recogida
+              </button>
+              <button type="button" data-modo-op="entrega" aria-pressed="false" title="A dónde hay que llevar · solo para ver: cada repartidor escanea en bodega lo que lleva">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.1-7-11.5a7 7 0 1 1 14 0C19 14.9 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Entrega
+              </button>
+            </div>
             <div class="mzp-periodo" id="mz-periodo" role="group" aria-label="Periodo">
               <button type="button" data-periodo="hoy" aria-pressed="true">1 día</button>
               <button type="button" data-periodo="semana" aria-pressed="false">1 sem.</button>
@@ -312,7 +321,7 @@
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <script src="../Scripts/vendor/polygon-clipping.min.js"></script>
-<script src="../Scripts/mapa-zonas.js?v=58"></script>
+<script src="../Scripts/mapa-zonas.js?v=59"></script>
 <script src="../Scripts/Scripts-paneladmin.js?v=57"></script>
 </body>
 </html>
