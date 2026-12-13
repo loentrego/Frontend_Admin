@@ -457,6 +457,7 @@
       <p class="label">Datos</p>
       <dl class="data">
         <div><dt>Recibe</dt><dd>${esc(o.nombre)} · <a href="tel:+57${o.telefono}">${phone(o.telefono)}</a></dd></div>
+        ${o.solicitud ? `<div><dt>Número de solicitud</dt><dd><b style="letter-spacing:.06em">${esc(o.solicitud.slice(0, 3) + '·' + o.solicitud.slice(3))}</b></dd></div>` : ''}
         <div><dt>Fecha de entrega</dt><dd>${fechaEntrega(o)}</dd></div>
         <div><dt>Comercio</dt><dd>${esc(o.comercio || '—')}</dd></div>
         <div><dt>Notas</dt><dd>${esc(o.notas) || 'Sin notas'}</dd></div>
