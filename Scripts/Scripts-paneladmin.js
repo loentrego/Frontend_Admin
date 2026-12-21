@@ -50,7 +50,18 @@
   const API = !!(window.LESesion && LESesion.real);
   // ---------- Pedidos del servidor ----------
   let PEDIDOS = [];
-  const horaDe = (iso) => (iso ? new Date(iso).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Bogota' }) : null);
+  // "Hoy" es la jornada de hoy (2:00 a. m. a 2:00 a. m., Bogotá) y lo decide la base (de_hoy, cerrado_hoy):
+  //  creado hoy ≠ abierto. Un pedido abierto de días anteriores sigue "en curso", pero no es "de hoy".
+  const creadoHoy = (o) => o.de_hoy !== false;
+  const cerradoHoy = (o) => FINALES.includes(o.estado) && (o.cerrado_hoy !== undefined ? o.cerrado_hoy : true);
+  const TZ = { timeZone: 'America/Bogota' };
+  // "14:05" si fue hoy; "dom 20 dic · 14:05" si fue otro día (hora de Bogotá)
+  const diaBog = (d) => d.toLocaleDateString('en-CA', TZ);
+  const horaDe = (iso) => {
+    if (!iso) return null;
+    const d = new Date(iso), hh = d.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', hour12: false, ...TZ });
+    return diaBog(d) === diaBog(new Date()) ? hh : `${d.toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric', month: 'short', ...TZ }).replace(',', '').replace(' de ', ' ')} · ${hh}`;
+  };
   function pedidoUI(p) {
     const h = [['por_recoger', horaDe(p.creado)]];
     if (p.recogido_en) h.push(['recogido', horaDe(p.recogido_en)]);
@@ -63,7 +74,7 @@
   }
   // Fecha de entrega: la programada; si ya se entregó, el día en que se entregó de verdad
   const fechaTxt = (d) => d.toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/Bogota' });
-  const fechaEntrega = (o) => (o.estado === 'entregado' && o.cerrado_en ? fechaTxt(new Date(o.cerrado_en)) : o.fecha_entrega ? fechaTxt(new Date(o.fecha_entrega + 'T12:00:00-05:00')) : '—');
+  const fechaEntrega = (o) => (o.estado === 'entregado' && o.cerrado_en ? fechaTxt(new Date(Date.parse(o.cerrado_en) - 2 * 3600e3)) : o.fecha_entrega ? fechaTxt(new Date(o.fecha_entrega + 'T12:00:00-05:00')) : '—');
   const ponerPedido = (p) => { const o = pedidoUI(p); const i = PEDIDOS.findIndex((x) => x.id === o.id); if (i >= 0) PEDIDOS[i] = o; else PEDIDOS.unshift(o); document.dispatchEvent(new CustomEvent('le:orders')); return o; };
   async function cargarPedidos() {
     PEDIDOS = (await LESesion.pedir('GET', '/api/admin/pedidos')).pedidos.map(pedidoUI);
@@ -77,7 +88,7 @@
   const initials = (name) => String(name).trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const phone = (v) => String(v).replace(/\D/g, '').replace(/(\d{3})(\d{3})(\d{4})/, '$1 $2 $3');
-  const now = () => new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', hour12: false });
+  const now = () => new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Bogota' });
   const riderOf = (o) => o.repartidor || '';
   const rider = (id) => RIDERS.find((r) => r.id === id) || { id: '', nombre: 'Sin repartidor', celular: '' };
   const lastTime = (o) => (o.historial || []).at(-1)?.[1] || '';
@@ -220,24 +231,29 @@
     const [, txt, corto] = PERIODOS[resPeriodo];
     const f = resPeriodo === 'hoy' ? 1 : 0;   // sin la API no hay histórico: no se inventan cifras
     $('#res-periodo-txt').textContent = txt;
+    // Hoy: creados en la jornada de hoy; entregados y novedades = cerrados hoy (aunque se hayan creado antes);
+    // en curso y por cobrar = todo lo abierto, de cualquier día (se dice cuántos vienen de antes)
+    const abiertos = by((o) => !FINALES.includes(o.estado));
     const k = {
-      total: all.length * f,
-      curso: resPeriodo === 'hoy' ? by((o) => !FINALES.includes(o.estado)).length : 0,
-      entregados: by((o) => o.estado === 'entregado').length * f,
-      novedades: by((o) => o.estado === 'no_entregado').length * f,
-      cobrado: by((o) => o.estado === 'entregado').reduce((s, o) => s + (o.cobro || 0), 0) * f,
-      porCobrar: by((o) => !FINALES.includes(o.estado)).reduce((s, o) => s + (o.cobro || 0), 0),
+      total: by(creadoHoy).length * f,
+      curso: resPeriodo === 'hoy' ? abiertos.length : 0,
+      antes: abiertos.filter((o) => !creadoHoy(o)).length,
+      entregados: by((o) => o.estado === 'entregado' && cerradoHoy(o)).length * f,
+      novedades: by((o) => o.estado === 'no_entregado' && cerradoHoy(o)).length * f,
+      cobrado: by((o) => o.estado === 'entregado' && cerradoHoy(o)).reduce((s, o) => s + (o.cobro || 0), 0) * f,
+      porCobrar: abiertos.reduce((s, o) => s + (o.cobro || 0), 0),
     };
     const cerrados = k.entregados + k.novedades;
-    const pct = k.total ? Math.round((k.entregados / k.total) * 100) : 0;
+    const entregadosDeHoy = by((o) => creadoHoy(o) && o.estado === 'entregado').length * f;
+    const pct = k.total ? Math.round((entregadosDeHoy / k.total) * 100) : 0;
     $('#kpis').innerHTML = `
       <article class="kpi kpi-hero"><span class="kpi-label">Pedidos ${corto}</span><b class="kpi-value" data-count-to="${k.total}">${k.total}</b>
-        <span class="kpi-bar"><i style="--w:${pct}%"></i></span><span class="kpi-foot">${pct}% entregado</span></article>
+        <span class="kpi-bar"><i style="--w:${pct}%"></i></span><span class="kpi-foot">${pct}% de los de hoy ya entregado</span></article>
       ${resPeriodo === 'hoy'
-        ? `<article class="kpi" data-tono="cielo"><span class="kpi-label"><i class="dot" data-tono="move"></i>En curso</span><b class="kpi-value" data-count-to="${k.curso}">${k.curso}</b></article>`
+        ? `<article class="kpi" data-tono="cielo"><span class="kpi-label"><i class="dot" data-tono="move"></i>En curso</span><b class="kpi-value" data-count-to="${k.curso}">${k.curso}</b>${k.antes ? `<span class="kpi-foot">${k.antes} de días anteriores</span>` : ''}</article>`
         : `<article class="kpi" data-tono="cielo"><span class="kpi-label"><i class="dot" data-tono="move"></i>Efectividad</span><b class="kpi-value">${cerrados ? Math.round((k.entregados / cerrados) * 100) : 0}%</b></article>`}
-      <article class="kpi" data-tono="menta"><span class="kpi-label"><i class="dot" data-tono="ok"></i>Entregados</span><b class="kpi-value" data-count-to="${k.entregados}">${k.entregados}</b></article>
-      <article class="kpi" data-tono="coral"><span class="kpi-label"><i class="dot" data-tono="fail"></i>Novedades</span><b class="kpi-value" data-count-to="${k.novedades}">${k.novedades}</b></article>
+      <article class="kpi" data-tono="menta"><span class="kpi-label"><i class="dot" data-tono="ok"></i>Entregados ${corto}</span><b class="kpi-value" data-count-to="${k.entregados}">${k.entregados}</b></article>
+      <article class="kpi" data-tono="coral"><span class="kpi-label"><i class="dot" data-tono="fail"></i>Novedades ${corto}</span><b class="kpi-value" data-count-to="${k.novedades}">${k.novedades}</b></article>
       <article class="kpi kpi-money" data-tono="ambar"><span class="kpi-label">Efectivo cobrado</span><b class="kpi-value" data-money="1" data-count-to="${k.cobrado}">${money(k.cobrado)}</b><span class="kpi-foot">${money(k.porCobrar)} por cobrar</span></article>`;
 
     // Reputación y redes: todavía no están vinculadas
@@ -286,7 +302,7 @@
     const m = Math.round((Date.now() - new Date(iso)) / 60000);
     if (m < 1) return 'ahora'; if (m < 60) return `hace ${m} min`;
     const h = Math.round(m / 60); if (h < 24) return `hace ${h} h`;
-    return new Date(iso).toLocaleString('es-CO', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+    return new Date(iso).toLocaleString('es-CO', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', ...TZ });
   };
   function renderSolicitudes() {
     const lista = loadSol().filter((x) => !x.estado || x.estado === 'nueva').sort((a, b) => String(b.creado).localeCompare(String(a.creado)));
@@ -393,6 +409,8 @@
       tit = r.nombre; sub = phone(r.celular); extra = 'Repartidor';
       datos = `<div><dt>Celular</dt><dd><a href="tel:+57${r.celular}">${phone(r.celular)}</a></dd></div>`;
     }
+    const deAntes = lista.filter((o) => !creadoHoy(o) && !FINALES.includes(o.estado));
+    lista = lista.filter((o) => creadoHoy(o) || cerradoHoy(o));   // lo de hoy: creado o cerrado en la jornada
     const s2 = resumen(lista);
     currentId = null;
     $('#drawer-body').innerHTML = `
@@ -408,6 +426,8 @@
       </dl>
       <p class="label">Pedidos de hoy</p>
       <ul class="rc-list">${lista.map((o) => `<li><button type="button" data-action="open-order" data-id="${o.id}"><span>${guia(o.codigo)}</span><b>${esc(o.nombre)}</b>${pill(o.estado)}</button></li>`).join('') || '<li class="muted">Sin pedidos hoy</li>'}</ul>
+      ${deAntes.length ? `<p class="label">Abiertos de días anteriores</p>
+      <ul class="rc-list">${deAntes.map((o) => `<li><button type="button" data-action="open-order" data-id="${o.id}"><span>${guia(o.codigo)}</span><b>${esc(o.nombre)}</b>${pill(o.estado)}</button></li>`).join('')}</ul>` : ''}
       <p class="label">Datos</p>
       <dl class="data">${datos}</dl>`;
     const d = $('#drawer');
@@ -517,9 +537,9 @@
   }
   const mins = (hhmm) => { const [h, m] = String(hhmm).split(':').map(Number); return h * 60 + m; };
   function tiempoEntrega(lista) {
-    const t = lista.filter((o) => o.estado === 'entregado').map((o) => {
-      const h = o.historial || [], a = h.find((x) => x[0] === 'recogido') || h[0], b = h.find((x) => x[0] === 'entregado');
-      return a && b ? mins(b[1]) - mins(a[1]) : null;
+    const t = lista.filter((o) => o.estado === 'entregado' && o.cerrado_en).map((o) => {
+      const desde = Date.parse(o.recogido_en || o.creado), hasta = Date.parse(o.cerrado_en);
+      return Number.isFinite(desde) && Number.isFinite(hasta) ? Math.round((hasta - desde) / 60000) : null;
     }).filter((x) => x !== null && x >= 0);
     return t.length ? Math.round(t.reduce((s, x) => s + x, 0) / t.length) : null;
   }
@@ -582,7 +602,7 @@
       const { novedades } = await LESesion.pedir('GET', `/api/admin/metricas/novedades?tipo=${tipo}&id=${encodeURIComponent(id)}&periodo=${stPeriodo}`);
       const quien = { repartidor: 'Repartidor', comercio: 'Comercio', admin: 'Admin' };
       $('#nov-lista').innerHTML = novedades.length ? novedades.map((n) => `<li class="nov-item">
-          <div class="nov-top"><span class="nov-motivo">${esc(MOTIVOS[n.motivo] || n.motivo)}</span><time>${new Date(n.ocurrido).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</time></div>
+          <div class="nov-top"><span class="nov-motivo">${esc(MOTIVOS[n.motivo] || n.motivo)}</span><time>${new Date(n.ocurrido).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', ...TZ })}</time></div>
           ${n.nota ? `<p class="nov-nota">“${esc(n.nota)}”</p>` : ''}
           <p class="nov-ped"><code>${esc(n.codigo)}</code> ${esc(n.destinatario_nombre)} · ${esc(n.direccion)}${tipo === 'repartidor' ? ` · ${esc(n.comercio)}` : ''}</p>
           ${tipo === 'comercio' ? `<p class="nov-quien">Reportó: ${esc(n.reporta)} (${quien[n.reporta_rol] || esc(n.reporta_rol)})</p>` : ''}
@@ -643,7 +663,7 @@
   const fichasAbiertas = new Set();   // tarjetas que muestran Datos en vez de Estadísticas
   const TIPOS_COMERCIO = { comercio: 'Tienda o local', ecommerce: 'Tienda en línea', sector_publico: 'Entidad pública' };
   const ESTADO_CUENTA = { activo: 'Activo', pausado: 'Pausado', retirado: 'Retirado' };
-  const fechaLarga = (iso) => (iso ? new Date(iso).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' }) : '—');
+  const fechaLarga = (iso) => (iso ? new Date(iso).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric', ...TZ }) : '—');
   const fila = (dt, dd, ancho = false) => `<div${ancho ? ' class="ancho"' : ''}><dt>${dt}</dt><dd>${dd || '—'}</dd></div>`;
   // Si un dato corto queda solo en su fila (antes de uno ancho o al final), se estira: así no quedan huecos
   const sinHuecos = (html) => {
@@ -691,7 +711,7 @@
   // ---------- Repartidores: estadísticas por repartidor ----------
   function renderRepartidores() {
     const all = store.all();
-    const statsR = RIDERS.map((r) => enPeriodo(r.id, 9, resumen(all.filter((o) => riderOf(o) === r.id))));
+    const statsR = RIDERS.map((r) => enPeriodo(r.id, 9, resumen(all.filter((o) => riderOf(o) === r.id && (creadoHoy(o) || cerradoHoy(o))))));
     kpisPeriodo(statsR, '#rep-kpis', 'Repartidores');
     $('#riders').innerHTML = RIDERS.map((r, idx) => {
       const s = statsR[idx];
@@ -716,7 +736,7 @@
   // ---------- Comercios: estadísticas por comercio ----------
   function renderComercios() {
     const all = store.all();
-    const filas = COMERCIOS.map((c) => ({ c, lista: all.filter((o) => comercioDe(o) === c.nombre) }));
+    const filas = COMERCIOS.map((c) => ({ c, lista: all.filter((o) => comercioDe(o) === c.nombre && (creadoHoy(o) || cerradoHoy(o))) }));
     filas.forEach((f) => { f.s = enPeriodo(f.c.id, 6 + (f.c.id.length % 5), resumen(f.lista)); });
     kpisPeriodo(filas.map((f) => f.s), '#com-kpis', 'Comercios');
     const pedidosDe = (c) => (METR && METR.com.get(c.id) ? METR.com.get(c.id).pedidos : 0);
@@ -793,7 +813,7 @@
   const LINKS_KEY = 'loentrego-admin-links';
   const loadLinks = () => { try { return JSON.parse(localStorage.getItem(LINKS_KEY) || '[]'); } catch { return []; } };
   const saveLinks = (l) => { try { localStorage.setItem(LINKS_KEY, JSON.stringify(l)); } catch { /* */ } };
-  const fmtDate = (iso) => new Date(iso).toLocaleString('es-CO', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const fmtDate = (iso) => new Date(iso).toLocaleString('es-CO', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', ...TZ });
 
   let ENLACES = [];   // en el servidor: GET /api/admin/enlaces (la URL completa solo se ve al crearla)
   let verEnlaces = false;
@@ -867,7 +887,7 @@
   let liqTab = 'comercios';
   const loadLiq = () => { try { return { comercios: [], repartidores: [], cierres: [], ...JSON.parse(localStorage.getItem(LIQ_KEY) || '{}') }; } catch { return { comercios: [], repartidores: [], cierres: [] }; } };
   const saveLiq = (d) => { try { localStorage.setItem(LIQ_KEY, JSON.stringify(d)); } catch { /* */ } };
-  const hoyTxt = () => new Date().toLocaleDateString('es-CO', { day: 'numeric', month: 'short' });
+  const hoyTxt = () => new Date(Date.now() - 2 * 3600e3).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', ...TZ });   // la jornada de hoy
   const tarifaDe = (o) => Number(o.tarifa) || TARIFA;
   const estadoLiq = (e) => (e === 'pagada' ? '<span class="pill" data-tono="ok">Pagado</span>' : '<span class="pill" data-tono="wait">Por pagar</span>');
 
@@ -960,7 +980,7 @@
     return `<article class="card">
       <header class="card-head"><h2>${tipo === 'comercio' ? 'Liquidaciones' : 'Pagos'}</h2></header>
       <ul class="liq-hist">${lista.slice().reverse().map((x) => `<li>
-        <span class="liq-quien"><b>${esc(nombre(x))}</b><small>${new Date(x.creado).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' })} · ${detalle(x)}</small></span>
+        <span class="liq-quien"><b>${esc(nombre(x))}</b><small>${new Date(x.creado).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', ...TZ })} · ${detalle(x)}</small></span>
         <span class="liq-neto${x.neto < 0 ? ' debe' : ''}">${valor(x)}</span>
         <span class="liq-acc">${estadoLiq(x.estado)}${x.estado !== 'pagada' ? `<button type="button" class="btn-sm" data-action="liq-pagar" data-tipo="${tipo}" data-id="${x.id}">Marcar pagado</button>` : ''}</span>
       </li>`).join('')}</ul></article>`;
@@ -1182,7 +1202,7 @@
 
   // ---------- Inicio ----------
   // Datos del servidor: quién entró, repartidores, comercios y solicitudes
-  const fechaCorta = (iso) => new Date(iso).toLocaleDateString('es-CO', { month: 'short', year: 'numeric' });
+  const fechaCorta = (iso) => new Date(iso).toLocaleDateString('es-CO', { month: 'short', year: 'numeric', ...TZ });
   async function cargarDatos() {
     const yo = await window.LEYo;
     Object.assign(ADMIN, { nombre: yo.nombre, correo: yo.correo || '', celular: yo.celular ? phone(yo.celular) : '', rol: LESesion.esSistema(yo) ? 'Admin técnico' : 'Admin', sistema: LESesion.esSistema(yo) });

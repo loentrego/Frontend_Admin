@@ -445,7 +445,7 @@
   }
   const sqlTexto = (s) => "'" + String(s).replace(/'/g, "''") + "'";
   function aSQL() {
-    const fecha = new Date().toISOString().slice(0, 10);
+    const fecha = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });   // fecha de Bogotá, no la de UTC
     const filas = aGeoJSON().features.map((f) => {
       const p = f.properties;
       return `INSERT INTO zonas (id, nombre, area_id, repartidor_id, activa, contorno)
@@ -470,7 +470,7 @@ COMMIT;
   }
 
   function aSQLAreas() {
-    const fecha = new Date().toISOString().slice(0, 10);
+    const fecha = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });   // fecha de Bogotá, no la de UTC
     const filas = areasGeoJSON().features.map((f) => {
       const p = f.properties;
       return `INSERT INTO areas (id, nombre, tarifa, activa, contorno)
