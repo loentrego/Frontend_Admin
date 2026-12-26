@@ -193,7 +193,6 @@
     cuentas: { title: 'Cuentas', render: renderCuentas },
     mapa: { title: 'Mapa de despacho', render: () => window.LEMapa && window.LEMapa.montar() },
     liquidacion: { title: 'Pedidos', render: renderLiquidacion },   // vive dentro de Pedidos (interruptor arriba)
-    historial: { title: 'Pedidos', render: renderHistorial },       // también dentro de Pedidos
   };
   let view = 'resumen';
 
@@ -202,10 +201,11 @@
     if (v === 'repartidores' || v === 'comercios') { cuentaTipo = v; v = 'cuentas'; }
     if (v === 'enlaces') { v = 'cuentas'; verEnlaces = true; }    // Enlaces ahora vive en Cuentas (Añadir)
     if (v === 'intercambio') v = 'mapa';
+    if (v === 'historial') v = 'pedidos';   // el historial vive dentro de Pedidos
     if (v === 'bodega') { v = 'pedidos'; history.replaceState(null, '', '#pedidos'); setTimeout(abrirBodega, 0); }   // la bodega es la ventana "Escanear repartidor" de Pedidos                            // Intercambio ahora es "Pasar pedidos" en el mapa
     if (!VIEWS[v]) v = 'resumen';
     view = v;
-    const enMenu = v === 'liquidacion' || v === 'historial' ? 'pedidos' : v;
+    const enMenu = v === 'liquidacion' ? 'pedidos' : v;
     $$('[data-nav]').forEach((a) => a.setAttribute('aria-current', a.dataset.nav === enMenu ? 'page' : 'false'));
     $$('[data-pl]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pl === v)));
     $$('.view').forEach((s) => { s.hidden = s.id !== 'view-' + v; });
@@ -341,39 +341,14 @@
     </button>`;
   }
 
+  // Pedidos = historial: por día (hoy arriba) → solicitudes (número + comercio) → flechita con sus pedidos.
+  //  Hoy sale de los pedidos en vivo; los días anteriores, de GET /api/admin/historial. Filtros y buscador aplican a todo.
   function renderPedidos() {
     const all = store.all();
-    const term = ($('#search').value || '').trim().toLowerCase();
     const counts = Object.fromEntries(Object.keys(FILTROS).map((k) => [k, all.filter(FILTROS[k]).length]));
     $$('[data-count]').forEach((el) => { el.textContent = counts[el.dataset.count] ?? 0; });
     $$('[data-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === filtro)));
-
-    const list = all.filter(FILTROS[filtro]).filter((o) => !term
-      || [o.codigo, o.nombre, o.direccion, rider(riderOf(o)).nombre].some((v) => String(v).toLowerCase().includes(term))
-      || (term.replace(/\D/g, '').length >= 3 && o.codigo.includes(term.replace(/\D/g, ''))))
-      .sort((a, b) => a.codigo.localeCompare(b.codigo));
-
-    const box = $('#orders');
-    if (!list.length) {
-      box.innerHTML = `<div class="empty"><span class="isotipo"></span><p>No hay pedidos que coincidan.</p></div>`;
-      return;
-    }
-    // Siempre agrupado por repartidor
-    box.innerHTML = RIDERS.map((r) => {
-      const mine = list.filter((o) => riderOf(o) === r.id);
-      if (!mine.length) return '';
-      return `<section class="group"><header class="group-head"><span class="avatar rep" ${riderStyle(r.id)}>${initials(r.nombre)}</span>
-        <span><b>${r.nombre}</b><small>${phone(r.celular)}</small></span>
-        <span class="group-count">${mine.length} pedido${mine.length === 1 ? '' : 's'}</span></header>
-        <div class="rows">${mine.map(orderRow).join('')}</div></section>`;
-    }).join('') + (() => {
-      // Los que todavía nadie ha tomado para entregar: el repartidor los toma escaneando la guía en bodega
-      const sin = list.filter((o) => !riderOf(o) || !RIDERS.some((r) => r.id === riderOf(o)));
-      return sin.length ? `<section class="group"><header class="group-head"><span class="avatar rep">—</span>
-        <span><b>Sin tomar</b><small>el repartidor los toma escaneando la guía en bodega</small></span>
-        <span class="group-count">${sin.length} pedido${sin.length === 1 ? '' : 's'}</span></header>
-        <div class="rows">${sin.map(orderRow).join('')}</div></section>` : '';
-    })();
+    renderHistorial();
   }
 
   // ---------- Buscador global ----------
@@ -897,7 +872,7 @@
   //  GET /api/admin/historial · de a 7 jornadas con "Ver días anteriores".
   const HIST_PED = new Map();       // los pedidos del historial, para abrir su detalle
   let HIST = null, histCargando = false, histError = '';
-  const histAbiertos = new Set();   // días y solicitudes desplegados ('d:2026-12-26', 's:TMD2JGW')
+  const histAbiertos = new Set();   // días y solicitudes que el admin abrió o cerró ('d:2026-12-26', 's:2026-12-26TMD2JGW')
   const solTxt = (c) => (c ? `${c.slice(0, 3)}·${c.slice(3)}` : '—');
   const diaTxt = (d) => {
     const f = new Date(d + 'T12:00:00-05:00');
@@ -906,29 +881,81 @@
     return (d === hoy ? 'Hoy · ' : d === ayer ? 'Ayer · ' : '') + t.charAt(0).toUpperCase() + t.slice(1);
   };
   const chev = '<svg class="hi-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+  let histBusca = '', histBuscaT = 0;   // buscar en días anteriores (en el servidor)
   async function cargarHistorial(mas = false) {
     if (histCargando) return;
     histCargando = true; histError = '';
     if (!mas) renderHistorial();
     try {
-      const antes = mas && HIST?.dias.length ? `?antes_de=${HIST.dias.at(-1).dia}` : '';
-      const r = API ? await LESesion.pedir('GET', '/api/admin/historial' + antes) : { dias: [], hay_mas: false };
+      const q = new URLSearchParams();
+      if (mas && HIST?.dias.length) q.set('antes_de', HIST.dias.at(-1).dia);
+      if (histBusca) q.set('buscar', histBusca);
+      const r = API ? await LESesion.pedir('GET', '/api/admin/historial' + (q.toString() ? '?' + q : '')) : { dias: [], hay_mas: false };
       r.dias.forEach((d) => d.solicitudes.forEach((sl) => { sl.pedidos = sl.pedidos.map(pedidoUI); sl.pedidos.forEach((o) => HIST_PED.set(o.id, o)); }));
-      if (!mas && r.dias[0]) histAbiertos.add('d:' + r.dias[0].dia);   // el día más nuevo, abierto
       HIST = mas && HIST ? { dias: [...HIST.dias, ...r.dias], hay_mas: r.hay_mas } : r;
     } catch (e) { histError = e.message || 'No se pudo cargar el historial'; }
     histCargando = false;
     renderHistorial();
   }
+  // El buscador: hoy se filtra al instante; los días anteriores se piden al servidor (con una pausa al escribir)
+  function buscarHistorial() {
+    const t = ($('#search').value || '').trim();
+    const nuevo = t.length >= 3 ? t : '';
+    if (nuevo === histBusca) return;
+    clearTimeout(histBuscaT);
+    histBuscaT = setTimeout(() => { histBusca = nuevo; HIST = null; cargarHistorial(); }, 350);
+  }
+  const hoyJ = () => diaBog(new Date(Date.now() - 2 * 3600e3));
+  // Junta lo de hoy (en vivo) con los días del historial y arma día → solicitud → pedidos
+  function diasUnidos() {
+    const porId = new Map();
+    (HIST?.dias || []).forEach((d) => d.solicitudes.forEach((sl) => sl.pedidos.forEach((o) => porId.set(o.id, o))));
+    store.all().forEach((o) => porId.set(o.id, o));   // lo vivo manda
+    const term = ($('#search').value || '').trim().toLowerCase(), td = term.replace(/\D/g, '');
+    const pasa = (o) => FILTROS[filtro](o) && (!term
+      || [o.codigo, o.nombre, o.direccion, o.comercio, o.solicitud, o.repartidor_entrega, o.repartidor_recoge].some((v) => String(v || '').toLowerCase().includes(term))
+      || (td.length >= 3 && String(o.codigo).includes(td)));
+    const dias = new Map();
+    (HIST?.dias || []).forEach((d) => dias.set(d.dia, new Map()));
+    if (!histBusca && filtro === 'todos') dias.set(hoyJ(), dias.get(hoyJ()) || new Map());
+    for (const o of porId.values()) {
+      if (!pasa(o)) continue;
+      const dia = o.jornada || hoyJ(), k = o.solicitud || o.comercio_id || '—';
+      if (!dias.has(dia)) dias.set(dia, new Map());
+      const sols = dias.get(dia);
+      if (!sols.has(k)) sols.set(k, { codigo: o.solicitud, comercio: o.comercio || comercioDe(o), pedidos: [] });
+      sols.get(k).pedidos.push(o);
+    }
+    const CERR = ['entregado', 'no_entregado', 'cancelado'];
+    return [...dias.entries()].sort((x, y) => (x[0] < y[0] ? 1 : -1)).map(([dia, sols]) => {
+      const solicitudes = [...sols.values()].sort((x, y) => String(x.comercio).localeCompare(String(y.comercio))).map((sl) => {
+        sl.pedidos.sort((x, y) => String(x.codigo).localeCompare(String(y.codigo)));
+        const vivos = sl.pedidos.filter((o) => o.estado !== 'cancelado');
+        return { ...sl, total: sl.pedidos.length, vivos: vivos.length,
+          recogidos: vivos.filter((o) => o.estado !== 'por_recoger').length, entregados: sl.pedidos.filter((o) => o.estado === 'entregado').length,
+          recogida_completa: sl.pedidos.every((o) => o.estado !== 'por_recoger'), entrega_completa: sl.pedidos.every((o) => CERR.includes(o.estado)),
+          cobro: vivos.reduce((t, o) => t + (o.cobro || 0), 0) };
+      });
+      const ps = solicitudes.flatMap((x) => x.pedidos);
+      return { dia, solicitudes, pedidos: ps.length, entregados: ps.filter((o) => o.estado === 'entregado').length,
+        fallidos: ps.filter((o) => ['no_entregado', 'cancelado'].includes(o.estado)).length, abiertos: ps.filter((o) => !CERR.includes(o.estado)).length };
+    }).filter((d) => d.pedidos || (d.dia === hoyJ() && !histBusca && filtro === 'todos'));
+  }
   function renderHistorial() {
-    const box = $('#historial');
+    const box = $('#orders');
     if (!box) return;
-    if (!HIST && !histCargando && !histError) return cargarHistorial();
-    if (!HIST) { box.innerHTML = histError ? `<div class="empty"><p>${esc(histError)}</p><button type="button" class="btn-sm" data-action="hist-recargar">Reintentar</button></div>` : '<div class="empty"><p>Cargando historial…</p></div>'; return; }
-    if (!HIST.dias.length) { box.innerHTML = '<div class="empty"><span class="isotipo"></span><p>Todavía no hay pedidos.</p></div>'; return; }
-    const estadoSol = (ok, n, t, que) => `<span class="hi-paso${ok ? ' ok' : ''}" title="${que}">${ok ? '✓ ' : ''}${que} <b>${n}/${t}</b></span>`;
-    box.innerHTML = HIST.dias.map((d) => {
-      const abierto = histAbiertos.has('d:' + d.dia);
+    if (!HIST && !histCargando && !histError) { cargarHistorial(); return; }
+    const filtrando = filtro !== 'todos' || ($('#search').value || '').trim();
+    const dias = diasUnidos();
+    if (!dias.length) {
+      box.innerHTML = histCargando ? '<div class="empty"><p>Cargando…</p></div>'
+        : histError ? `<div class="empty"><p>${esc(histError)}</p><button type="button" class="btn-sm" data-action="hist-recargar">Reintentar</button></div>`
+        : `<div class="empty"><span class="isotipo"></span><p>${filtrando ? 'No hay pedidos que coincidan.' : 'Todavía no hay pedidos.'}</p></div>`;
+      return;
+    }
+    const estadoSol = (ok, n, t, que) => `<span class="hi-paso${ok ? ' ok' : ''}">${ok ? '✓ ' : ''}${que} <b>${n}/${t}</b></span>`;
+    box.innerHTML = `<div class="hi-lista">${dias.map((d, i) => {
+      const abierto = filtrando || (histAbiertos.has('d:' + d.dia) !== (i === 0));   // el primer día abre solo; tocar invierte
       return `<article class="hi-dia${abierto ? ' abierto' : ''}">
         <button type="button" class="hi-dia-cab" data-action="hist-toggle" data-k="d:${d.dia}" aria-expanded="${abierto}">
           <span class="hi-dia-tit"><b>${diaTxt(d.dia)}</b><small>${d.solicitudes.length} solicitud${d.solicitudes.length === 1 ? '' : 'es'} · ${d.pedidos} pedido${d.pedidos === 1 ? '' : 's'}</small></span>
@@ -938,19 +965,19 @@
             ${d.fallidos ? `<span class="fallidos"><b>${d.fallidos}</b><small>devueltos</small></span>` : ''}
           </span>${chev}
         </button>
-        ${abierto ? `<div class="hi-sols">${d.solicitudes.map((sl) => {
-          const ab = histAbiertos.has('s:' + sl.codigo);
+        ${abierto ? `<div class="hi-sols">${d.solicitudes.length ? d.solicitudes.map((sl) => {
+          const ab = filtrando || histAbiertos.has('s:' + d.dia + sl.codigo);
           return `<section class="hi-sol${ab ? ' abierto' : ''}">
-            <button type="button" class="hi-sol-cab" data-action="hist-toggle" data-k="s:${sl.codigo}" aria-expanded="${ab}">
+            <button type="button" class="hi-sol-cab" data-action="hist-toggle" data-k="s:${d.dia}${sl.codigo}" aria-expanded="${ab}">
               <span class="hi-sol-cod"><small>Solicitud</small><b>${solTxt(sl.codigo)}</b></span>
               <span class="hi-sol-com"><b>${esc(sl.comercio)}</b><small>${sl.total} pedido${sl.total === 1 ? '' : 's'}${sl.cobro ? ' · ' + money(sl.cobro) + ' por cobrar' : ''}</small></span>
-              <span class="hi-pasos">${estadoSol(sl.recogida_completa, sl.recogidos, sl.total - sl.pedidos.filter((o) => o.estado === 'cancelado').length, 'Recogida')}${estadoSol(sl.entrega_completa, sl.entregados, sl.total, 'Entrega')}</span>${chev}
+              <span class="hi-pasos">${estadoSol(sl.recogida_completa, sl.recogidos, sl.vivos, 'Recogida')}${estadoSol(sl.entrega_completa, sl.entregados, sl.total, 'Entrega')}</span>${chev}
             </button>
             ${ab ? `<div class="rows">${sl.pedidos.map(orderRow).join('')}</div>` : ''}
           </section>`;
-        }).join('')}</div>` : ''}
+        }).join('') : '<p class="hi-vacio">Hoy todavía no hay pedidos.</p>'}</div>` : ''}
       </article>`;
-    }).join('') + (HIST.hay_mas ? `<button type="button" class="btn-sm hi-mas" data-action="hist-mas"${histCargando ? ' disabled' : ''}>${histCargando ? 'Cargando…' : 'Ver días anteriores'}</button>` : '');
+    }).join('')}</div>` + (HIST?.hay_mas ? `<button type="button" class="btn-sm hi-mas" data-action="hist-mas"${histCargando ? ' disabled' : ''}>${histCargando ? 'Cargando…' : 'Ver días anteriores'}</button>` : '');
   }
 
   function renderLiquidacion() {
@@ -1289,7 +1316,7 @@
     $$('[data-admin-correo]').forEach((el) => { el.textContent = ADMIN.correo || '—'; });
     $$('[data-admin-celular]').forEach((el) => { el.textContent = ADMIN.celular || '—'; });
     const ms = $('.menu-sistema'); if (ms) ms.hidden = !ADMIN.sistema;
-    $('#search').addEventListener('input', () => { buscar(); if (view === 'pedidos') renderPedidos(); });
+    $('#search').addEventListener('input', () => { buscar(); if (view === 'pedidos') { renderPedidos(); buscarHistorial(); } });
     $('#search').addEventListener('focus', buscar);
     aplicarTema(localStorage.getItem('loentrego-admin-tema') || 'auto');
     window.addEventListener('hashchange', () => go(location.hash.slice(1), { push: false }));

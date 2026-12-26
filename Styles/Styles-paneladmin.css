@@ -1970,7 +1970,9 @@ body[data-vista="mapa"] .topbar .account { position: absolute; right: 0; top: 50
 
 /* ===== Historial por día → solicitudes → pedidos ===== */
 .pl-tipo button[data-pl="historial"][aria-pressed="true"] svg { background: var(--ambar); color: #12092E; }
-#historial { display: flex; flex-direction: column; gap: 12px; margin-top: 1rem; }
+#orders .hi-lista { display: flex; flex-direction: column; gap: 12px; }
+#orders > .hi-mas { display: block; margin: 14px auto 0; }
+.hi-vacio { padding: 6px 8px 4px; font-size: .875rem; color: var(--muted); }
 .hi-dia { border-radius: var(--r-lg); background: var(--bg-panel); border: 1px solid var(--border); overflow: hidden; }
 .hi-dia-cab, .hi-sol-cab { width: 100%; display: flex; align-items: center; gap: 14px; text-align: left; color: inherit; }
 .hi-dia-cab { padding: 14px 18px; }
@@ -2015,4 +2017,88 @@ body[data-vista="mapa"] .topbar .account { position: absolute; right: 0; top: 50
   .hi-sol-cod { flex-basis: auto; }
   .hi-pasos { order: 3; flex: 1 1 100%; justify-content: flex-start; }
   .pl-tipo button small { display: none; }
+}
+
+/* ===== Profundidad (oscuro · Noche) ===== */
+.sidebar { background: linear-gradient(185deg, #1A1346 0%, #110C34 45%, #0B0826 100%); box-shadow: 10px 0 34px -24px rgba(0, 0, 0, .9); }
+.row, .hi-dia { background: linear-gradient(180deg, rgba(255, 255, 255, .04), rgba(255, 255, 255, .01) 60%), var(--bg-panel); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 10px 24px -18px rgba(0, 0, 0, .9); }
+.row { transition: transform .15s var(--ease), border-color .15s var(--ease), box-shadow .15s var(--ease); }
+.row:hover { transform: translateY(-1px); border-color: rgba(143, 211, 255, .22); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 16px 30px -18px rgba(0, 0, 0, .95); }
+.mz-tipo button[aria-pressed="true"] { box-shadow: 0 10px 22px -14px rgba(0, 0, 0, .8); }
+.hi-dia-cab { background: linear-gradient(180deg, rgba(90, 72, 214, .14), transparent); }
+.hi-sol { background: linear-gradient(180deg, rgba(255, 255, 255, .045), rgba(255, 255, 255, .015)), var(--bg-raised); }
+.kpi, .card { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 16px 34px -24px rgba(0, 0, 0, .95); }
+/* La fila: más espacio para el estado (Devuelto al comercio no se monta sobre el valor) */
+@media (min-width: 1181px) { .row { grid-template-columns: 118px minmax(0, 1.6fr) minmax(120px, 1fr) 96px 160px; } }
+
+/* ===== Marca · Día (claro): franja azul, superficies lavanda, estados con contraste (el lima nunca como texto pequeño en claro) ===== */
+
+:root[data-tema="claro"] {
+  --bg-page: #E9E6F4; --bg-panel: #F7F5FD; --bg-panel-alt: #EFECF9; --bg-raised: #ECE9F8;
+  --border: #DFDAF1; --border-strong: #CBC3E8;
+  --text: #2A2350; --text-strong: #12092E; --muted: #5D5889;
+  --ok: #4A6300; --ok-bg: #E8F3C2; --move: #2160C4; --move-bg: #E2EBFB;
+  --wait: #5A48D6; --wait-bg: #ECE8FD; --fail: #C42F42; --fail-bg: #FDECEE; --track: #5A48D6;
+  --sombra: 0 1px 2px rgba(18, 9, 46, .05), 0 12px 28px -18px rgba(52, 34, 168, .35);
+}
+:root[data-tema="claro"] body { background: radial-gradient(60% 45% at 100% 0%, rgba(90, 72, 214, .14), transparent 70%), radial-gradient(40% 35% at 0% 100%, rgba(181, 219, 46, .08), transparent 70%), var(--bg-page) !important; background-attachment: fixed !important; }
+:root[data-tema="claro"] .sidebar { background: linear-gradient(185deg, #3B29B8 0%, #3422A8 35%, #1B1370 100%) !important; border-right: 0 !important; box-shadow: 10px 0 34px -20px rgba(27, 19, 112, .7); }
+:root[data-tema="claro"] .brand img { content: url("../img/LoEntrego2026-wordmark.png") !important; }
+:root[data-tema="claro"] .nav a { color: rgba(236, 233, 248, .78) !important; }
+:root[data-tema="claro"] .nav a:hover { color: #fff !important; background: rgba(255, 255, 255, .1) !important; }
+:root[data-tema="claro"] .nav a[aria-current="page"] { color: #1B1370 !important; background: #F7F5FD !important; box-shadow: 0 10px 22px -12px rgba(11, 8, 38, .7) !important; }
+:root[data-tema="claro"] .sidebar .link-btn, :root[data-tema="claro"] .sidebar-foot, :root[data-tema="claro"] .sidebar-foot * { color: rgba(236, 233, 248, .8) !important; }
+:root[data-tema="claro"] .card, :root[data-tema="claro"] .kpi, :root[data-tema="claro"] .st-card, :root[data-tema="claro"] .hi-dia, :root[data-tema="claro"] .row, :root[data-tema="claro"] .rider-card { background: var(--bg-panel) !important; border-color: var(--border) !important; box-shadow: var(--sombra) !important; }
+:root[data-tema="claro"] .kpi { background: linear-gradient(160deg, color-mix(in srgb, var(--acento, #5A48D6) 14%, transparent), transparent 60%), var(--bg-panel) !important; }
+:root[data-tema="claro"] .kpi-hero { background: linear-gradient(150deg, #C6E64C, #B5DB2E 55%, #A3C823) !important; box-shadow: 0 14px 30px -16px rgba(122, 150, 20, .55) !important; }
+:root[data-tema="claro"] .row:hover { border-color: #CBC3E8 !important; transform: translateY(-1px); box-shadow: 0 2px 4px rgba(18, 9, 46, .05), 0 16px 30px -18px rgba(52, 34, 168, .45) !important; }
+:root[data-tema="claro"] .hi-sol { background: var(--bg-raised) !important; border-color: transparent !important; }
+:root[data-tema="claro"] .search, :root[data-tema="claro"] .account-btn { background: var(--bg-panel) !important; border-color: var(--border) !important; box-shadow: var(--sombra); }
+:root[data-tema="claro"] .mz-tipo { background: var(--bg-panel) !important; box-shadow: var(--sombra); }
+:root[data-tema="claro"] .mz-tipo button[aria-pressed="true"] { background: linear-gradient(135deg, #3B29B8, #1B1370) !important; color: #fff !important; box-shadow: 0 10px 22px -12px rgba(27, 19, 112, .8); }
+:root[data-tema="claro"] .chip { background: var(--bg-panel) !important; border-color: var(--border) !important; color: var(--text) !important; }
+:root[data-tema="claro"] .chip[aria-pressed="true"], :root[data-tema="claro"] .seg button[aria-pressed="true"], :root[data-tema="claro"] .seg button[aria-checked="true"] { background: linear-gradient(135deg, #3B29B8, #1B1370) !important; color: #fff !important; border-color: transparent !important; }
+:root[data-tema="claro"] .chip span { color: inherit; opacity: .7; }
+:root[data-tema="claro"] .more, :root[data-tema="claro"] .data a, :root[data-tema="claro"] .swap, :root[data-tema="claro"] .hist .arrow, :root[data-tema="claro"] .brand-tag { color: var(--move) !important; }
+:root[data-tema="claro"] .btn-sm:hover, :root[data-tema="claro"] .btn-sm[data-ok] { border-color: var(--move) !important; color: var(--move) !important; }
+:root[data-tema="claro"] .badge[data-type="repartidor"] { background: var(--move-bg) !important; color: var(--move) !important; }
+:root[data-tema="claro"] .row-code { background: #ECE9F8; color: #1B1370; }
+:root[data-tema="claro"] .drawer-panel { background: var(--bg-panel) !important; }
+:root[data-tema="claro"] .hi-dia-cab { background: linear-gradient(180deg, rgba(90, 72, 214, .06), transparent); }
+@media (max-width: 900px) { :root[data-tema="claro"] .sidebar { background: linear-gradient(180deg, #3422A8, #1B1370) !important; box-shadow: 0 -10px 30px -18px rgba(27, 19, 112, .7); } }
+@media (prefers-color-scheme: light) {
+
+:root[data-tema="auto"] {
+  --bg-page: #E9E6F4; --bg-panel: #F7F5FD; --bg-panel-alt: #EFECF9; --bg-raised: #ECE9F8;
+  --border: #DFDAF1; --border-strong: #CBC3E8;
+  --text: #2A2350; --text-strong: #12092E; --muted: #5D5889;
+  --ok: #4A6300; --ok-bg: #E8F3C2; --move: #2160C4; --move-bg: #E2EBFB;
+  --wait: #5A48D6; --wait-bg: #ECE8FD; --fail: #C42F42; --fail-bg: #FDECEE; --track: #5A48D6;
+  --sombra: 0 1px 2px rgba(18, 9, 46, .05), 0 12px 28px -18px rgba(52, 34, 168, .35);
+}
+:root[data-tema="auto"] body { background: radial-gradient(60% 45% at 100% 0%, rgba(90, 72, 214, .14), transparent 70%), radial-gradient(40% 35% at 0% 100%, rgba(181, 219, 46, .08), transparent 70%), var(--bg-page) !important; background-attachment: fixed !important; }
+:root[data-tema="auto"] .sidebar { background: linear-gradient(185deg, #3B29B8 0%, #3422A8 35%, #1B1370 100%) !important; border-right: 0 !important; box-shadow: 10px 0 34px -20px rgba(27, 19, 112, .7); }
+:root[data-tema="auto"] .brand img { content: url("../img/LoEntrego2026-wordmark.png") !important; }
+:root[data-tema="auto"] .nav a { color: rgba(236, 233, 248, .78) !important; }
+:root[data-tema="auto"] .nav a:hover { color: #fff !important; background: rgba(255, 255, 255, .1) !important; }
+:root[data-tema="auto"] .nav a[aria-current="page"] { color: #1B1370 !important; background: #F7F5FD !important; box-shadow: 0 10px 22px -12px rgba(11, 8, 38, .7) !important; }
+:root[data-tema="auto"] .sidebar .link-btn, :root[data-tema="auto"] .sidebar-foot, :root[data-tema="auto"] .sidebar-foot * { color: rgba(236, 233, 248, .8) !important; }
+:root[data-tema="auto"] .card, :root[data-tema="auto"] .kpi, :root[data-tema="auto"] .st-card, :root[data-tema="auto"] .hi-dia, :root[data-tema="auto"] .row, :root[data-tema="auto"] .rider-card { background: var(--bg-panel) !important; border-color: var(--border) !important; box-shadow: var(--sombra) !important; }
+:root[data-tema="auto"] .kpi { background: linear-gradient(160deg, color-mix(in srgb, var(--acento, #5A48D6) 14%, transparent), transparent 60%), var(--bg-panel) !important; }
+:root[data-tema="auto"] .kpi-hero { background: linear-gradient(150deg, #C6E64C, #B5DB2E 55%, #A3C823) !important; box-shadow: 0 14px 30px -16px rgba(122, 150, 20, .55) !important; }
+:root[data-tema="auto"] .row:hover { border-color: #CBC3E8 !important; transform: translateY(-1px); box-shadow: 0 2px 4px rgba(18, 9, 46, .05), 0 16px 30px -18px rgba(52, 34, 168, .45) !important; }
+:root[data-tema="auto"] .hi-sol { background: var(--bg-raised) !important; border-color: transparent !important; }
+:root[data-tema="auto"] .search, :root[data-tema="auto"] .account-btn { background: var(--bg-panel) !important; border-color: var(--border) !important; box-shadow: var(--sombra); }
+:root[data-tema="auto"] .mz-tipo { background: var(--bg-panel) !important; box-shadow: var(--sombra); }
+:root[data-tema="auto"] .mz-tipo button[aria-pressed="true"] { background: linear-gradient(135deg, #3B29B8, #1B1370) !important; color: #fff !important; box-shadow: 0 10px 22px -12px rgba(27, 19, 112, .8); }
+:root[data-tema="auto"] .chip { background: var(--bg-panel) !important; border-color: var(--border) !important; color: var(--text) !important; }
+:root[data-tema="auto"] .chip[aria-pressed="true"], :root[data-tema="auto"] .seg button[aria-pressed="true"], :root[data-tema="auto"] .seg button[aria-checked="true"] { background: linear-gradient(135deg, #3B29B8, #1B1370) !important; color: #fff !important; border-color: transparent !important; }
+:root[data-tema="auto"] .chip span { color: inherit; opacity: .7; }
+:root[data-tema="auto"] .more, :root[data-tema="auto"] .data a, :root[data-tema="auto"] .swap, :root[data-tema="auto"] .hist .arrow, :root[data-tema="auto"] .brand-tag { color: var(--move) !important; }
+:root[data-tema="auto"] .btn-sm:hover, :root[data-tema="auto"] .btn-sm[data-ok] { border-color: var(--move) !important; color: var(--move) !important; }
+:root[data-tema="auto"] .badge[data-type="repartidor"] { background: var(--move-bg) !important; color: var(--move) !important; }
+:root[data-tema="auto"] .row-code { background: #ECE9F8; color: #1B1370; }
+:root[data-tema="auto"] .drawer-panel { background: var(--bg-panel) !important; }
+:root[data-tema="auto"] .hi-dia-cab { background: linear-gradient(180deg, rgba(90, 72, 214, .06), transparent); }
+@media (max-width: 900px) { :root[data-tema="auto"] .sidebar { background: linear-gradient(180deg, #3422A8, #1B1370) !important; box-shadow: 0 -10px 30px -18px rgba(27, 19, 112, .7); } }
 }
