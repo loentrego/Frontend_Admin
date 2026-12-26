@@ -119,9 +119,9 @@
             ${[...e.zonas].map((z) => `<span class="asg-chip">${esc(nombreTerr(z))}<button type="button" data-asg-quitar="${r.id}|${esc(z)}" aria-label="Quitar ${esc(nombreTerr(z))}">×</button></span>`).join('')}
             ${e.trabaja ? `<button type="button" class="asg-mas" data-asg-zabrir="${r.id}" aria-expanded="${abierto}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>${e.zonas.size ? 'Zona' : 'Elegir zonas'}</button>` : ''}
             ${e.trabaja && !e.zonas.size ? '<small class="asg-libre">Cualquier zona</small>' : ''}
-            ${abierto ? zonasPanel(r) : ''}
           </div>
           <div class="asg-max">${e.trabaja ? `<input type="number" min="1" max="500" inputmode="numeric" data-asg-max="${r.id}" value="${e.max ?? ''}" placeholder="Sin límite" aria-label="Máximo de paquetes de ${esc(r.nombre)} (opcional)">${e.max ? `<button type="button" class="asg-max-x" data-asg-maxx="${r.id}" aria-label="Quitar el máximo">×</button>` : ''}` : ''}</div>
+          ${abierto ? zonasPanel(r) : ''}
         </li>`;
       }).join('') : '<li class="asg-vacio">No hay repartidores activos.</li>'}</ul>`;
     const nl = $('.asg-zp-lista', cuerpo); if (nl) nl.scrollTop = scroll;
@@ -246,7 +246,7 @@
     const b = e.target.closest('button'); if (!b) return;
     const a = b.dataset.asg;
     if (a === 'cerrar') return cerrar();
-    if (b.dataset.asgZabrir) { S.zonaAbierta = S.zonaAbierta === b.dataset.asgZabrir ? null : b.dataset.asgZabrir; S.zonaBusca = ''; pintar(); if (S.zonaAbierta) $('[data-asg-zbusca]')?.focus(); return; }
+    if (b.dataset.asgZabrir) { S.zonaAbierta = S.zonaAbierta === b.dataset.asgZabrir ? null : b.dataset.asgZabrir; S.zonaBusca = ''; pintar(); if (S.zonaAbierta) { $('.asg-zp')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); $('[data-asg-zbusca]')?.focus({ preventScroll: true }); } return; }
     if (b.dataset.asgFicha) { const [id, z] = b.dataset.asgFicha.split('|'), zs = S.equipo.get(id).zonas; if (zs.has(z)) zs.delete(z); else zs.add(z); return pintar(); }
     if (b.dataset.asgZlimpiar) { S.equipo.get(b.dataset.asgZlimpiar).zonas.clear(); return pintar(); }
     if (a === 'zona-cerrar') { S.zonaAbierta = null; return pintar(); }

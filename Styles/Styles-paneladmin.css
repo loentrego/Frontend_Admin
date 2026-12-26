@@ -2243,3 +2243,5 @@ body[data-vista="mapa"] .topbar .account { position: absolute; right: 0; top: 50
 @media (max-width: 760px) { .asg-zp { position: static; width: 100%; flex-basis: 100%; max-height: 380px; margin-top: 4px; } }
 :root[data-tema="claro"] .asg-peso-t output { color: var(--ok); }
 @media (prefers-color-scheme: light) { :root[data-tema="auto"] .asg-peso-t output { color: var(--ok); } }
+/* El panel de zonas se abre debajo del repartidor, a todo el ancho (no flota: así nunca queda cortado) */
+.asg-zp, .asg-rep .asg-zp { position: static; grid-column: 1 / -1; width: 100%; max-height: 360px; margin: 4px 0 2px; animation: pdCal .16s var(--ease); box-shadow: 0 14px 34px -22px rgba(0, 0, 0, .7); }
