@@ -995,7 +995,7 @@
       const ps = [...porId.values()].filter((o) => coincide(o) && FILTROS[filtro](o));
       const dias = [...new Set(ps.map((o) => o.jornada || hoyJ()))].sort().reverse();
       box.innerHTML = `<div class="pd-bar pd-bar-bus"><span class="pd-bus-txt">${ps.length} resultado${ps.length === 1 ? '' : 's'} para <b>«${esc(term)}»</b> en todos los días${!BUS ? ' <small>buscando…</small>' : ''}</span></div>
-        ${dias.length ? dias.map((d) => `<h3 class="pd-dia-tit">${diaNombre(d)}</h3><div class="pd-sols">${porSolicitud(ps.filter((o) => (o.jornada || hoyJ()) === d)).map((sl) => solHTML(sl, true)).join('')}</div>`).join('')
+        ${dias.length ? dias.map((d) => `<h3 class="pd-dia-tit">${diaNombre(d)}</h3><div class="pd-sols">${porSolicitud(ps.filter((o) => (o.jornada || hoyJ()) === d)).map((sl) => solHTML(sl, solAbiertas.has(sl.k))).join('')}</div>`).join('')
           : `<div class="empty"><p>${BUS ? 'No hay pedidos que coincidan.' : 'Buscando…'}</p></div>`}`;
       return;
     }
@@ -1027,7 +1027,7 @@
       ${diaCargando && !todos.length ? '<div class="empty"><p>Cargando…</p></div>'
         : diaError && !todos.length ? `<div class="empty"><p>${esc(diaError)}</p><button type="button" class="btn-sm" data-action="dia-recargar">Reintentar</button></div>`
         : !sols.length ? `<div class="empty"><span class="isotipo"></span><p>${filtrando ? 'No hay pedidos que coincidan este día.' : diaSel === hoy ? 'Hoy todavía no hay solicitudes.' : 'Ese día no hubo solicitudes.'}</p></div>`
-        : `<div class="pd-sols">${sols.map((sl) => solHTML(sl, filtrando || sols.length === 1 || solAbiertas.has(sl.k))).join('')}</div>`}`;
+        : `<div class="pd-sols">${sols.map((sl) => solHTML(sl, solAbiertas.has(sl.k))).join('')}</div>`}`;
   }
 
   function renderLiquidacion() {
