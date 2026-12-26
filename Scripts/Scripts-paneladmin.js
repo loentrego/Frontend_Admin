@@ -341,15 +341,18 @@
     </button>`;
   }
 
-  // Pedidos = historial: por día (hoy arriba) → solicitudes (número + comercio) → flechita con sus pedidos.
-  //  Hoy sale de los pedidos en vivo; los días anteriores, de GET /api/admin/historial. Filtros y buscador aplican a todo.
+  // Pedidos: se elige un día en el calendario (hoy por defecto) y salen sus solicitudes → flechita con los pedidos.
+  //  Los filtros cuentan sobre ese día; el buscador busca en todos los días.
   function renderPedidos() {
-    const all = store.all();
-    const counts = Object.fromEntries(Object.keys(FILTROS).map((k) => [k, all.filter(FILTROS[k]).length]));
+    const ps = pedidosDelDia();
+    const counts = Object.fromEntries(Object.keys(FILTROS).map((k) => [k, ps.filter(FILTROS[k]).length]));
     $$('[data-count]').forEach((el) => { el.textContent = counts[el.dataset.count] ?? 0; });
     $$('[data-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === filtro)));
     renderHistorial();
   }
+
+  document.addEventListener('click', (e) => { if (calAbierto && !e.target.closest('.pd-cal, [data-action="cal-abrir"]')) { calAbierto = false; renderHistorial(); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && calAbierto) { calAbierto = false; renderHistorial(); $('[data-action="cal-abrir"]')?.focus(); } });
 
   // ---------- Buscador global ----------
   const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -867,117 +870,159 @@
   const tarifaDe = (o) => Number(o.tarifa) || TARIFA;
   const estadoLiq = (e) => (e === 'pagada' ? '<span class="pill" data-tono="ok">Pagado</span>' : '<span class="pill" data-tono="wait">Por pagar</span>');
 
-  // ---------- Historial por día ----------
-  //  Cada jornada (la más nueva arriba) → sus solicitudes (número + comercio) → flechita con los pedidos.
-  //  GET /api/admin/historial · de a 7 jornadas con "Ver días anteriores".
-  const HIST_PED = new Map();       // los pedidos del historial, para abrir su detalle
-  let HIST = null, histCargando = false, histError = '';
-  const histAbiertos = new Set();   // días y solicitudes que el admin abrió o cerró ('d:2026-12-26', 's:2026-12-26TMD2JGW')
+  // ---------- Pedidos por día (calendario) ----------
+  const HIST_PED = new Map();       // pedidos traídos del servidor, para abrir su detalle
+  const hoyJ = () => diaBog(new Date(Date.now() - 2 * 3600e3));   // la jornada va de 2 a. m. a 2 a. m.
+  const correrDiaA = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  const correrMesA = (m, n) => { const [a, b] = m.split('-').map(Number); return new Date(Date.UTC(a, b - 1 + n, 1)).toISOString().slice(0, 7); };
+  let diaSel = '', DIA = null, diaCargando = false, diaError = '';
+  let BUS = null, busTerm = '', busT = 0;                    // búsqueda en todos los días (servidor)
+  let calAbierto = false, calMes = '';
+  const calN = {};                                           // mes → { dia: { pedidos, abiertos } }
+  const solAbiertas = new Set();                             // solicitudes que el admin desplegó
   const solTxt = (c) => (c ? `${c.slice(0, 3)}·${c.slice(3)}` : '—');
-  const diaTxt = (d) => {
-    const f = new Date(d + 'T12:00:00-05:00');
-    const t = f.toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Bogota' }).replace(',', '');
-    const hoy = diaBog(new Date(Date.now() - 2 * 3600e3)), ayer = diaBog(new Date(Date.now() - 26 * 3600e3));
-    return (d === hoy ? 'Hoy · ' : d === ayer ? 'Ayer · ' : '') + t.charAt(0).toUpperCase() + t.slice(1);
-  };
+  const diaLargo = (d) => { const t = new Date(d + 'T12:00:00Z').toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).replace(',', ''); return t.charAt(0).toUpperCase() + t.slice(1); };
+  const diaNombre = (d) => (d === hoyJ() ? 'Hoy' : d === correrDiaA(hoyJ(), -1) ? 'Ayer' : diaLargo(d));
   const chev = '<svg class="hi-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
-  let histBusca = '', histBuscaT = 0;   // buscar en días anteriores (en el servidor)
-  async function cargarHistorial(mas = false) {
-    if (histCargando) return;
-    histCargando = true; histError = '';
-    if (!mas) renderHistorial();
+  const icoCal = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3.5"/><path d="M3.5 10h17M8 2.5v4M16 2.5v4"/></svg>';
+  const crudos = (r) => r.dias.flatMap((d) => d.solicitudes.flatMap((sl) => sl.pedidos.map((x) => { const o = pedidoUI(x); HIST_PED.set(o.id, o); return o; })));
+
+  async function cargarDia(d) {
+    diaSel = d; DIA = null; diaError = ''; diaCargando = true;
+    renderPedidos();
     try {
-      const q = new URLSearchParams();
-      if (mas && HIST?.dias.length) q.set('antes_de', HIST.dias.at(-1).dia);
-      if (histBusca) q.set('buscar', histBusca);
-      const r = API ? await LESesion.pedir('GET', '/api/admin/historial' + (q.toString() ? '?' + q : '')) : { dias: [], hay_mas: false };
-      r.dias.forEach((d) => d.solicitudes.forEach((sl) => { sl.pedidos = sl.pedidos.map(pedidoUI); sl.pedidos.forEach((o) => HIST_PED.set(o.id, o)); }));
-      HIST = mas && HIST ? { dias: [...HIST.dias, ...r.dias], hay_mas: r.hay_mas } : r;
-    } catch (e) { histError = e.message || 'No se pudo cargar el historial'; }
-    histCargando = false;
-    renderHistorial();
+      const r = API ? await LESesion.pedir('GET', `/api/admin/historial?dia=${d}`) : { dias: [] };
+      if (diaSel === d) DIA = { dia: d, pedidos: crudos(r) };
+    } catch (e) { if (diaSel === d) diaError = e.message || 'No se pudo cargar ese día'; }
+    if (diaSel === d) { diaCargando = false; renderPedidos(); }
   }
-  // El buscador: hoy se filtra al instante; los días anteriores se piden al servidor (con una pausa al escribir)
+  // Lo del servidor + lo vivo (lo vivo manda): así hoy se actualiza solo
+  function pedidosDelDia() {
+    if (!diaSel) diaSel = hoyJ();
+    const porId = new Map((DIA?.dia === diaSel ? DIA.pedidos : []).map((o) => [o.id, o]));
+    store.all().forEach((o) => { if ((o.jornada || hoyJ()) === diaSel) porId.set(o.id, o); });
+    return [...porId.values()];
+  }
   function buscarHistorial() {
     const t = ($('#search').value || '').trim();
     const nuevo = t.length >= 3 ? t : '';
-    if (nuevo === histBusca) return;
-    clearTimeout(histBuscaT);
-    histBuscaT = setTimeout(() => { histBusca = nuevo; HIST = null; cargarHistorial(); }, 350);
+    if (nuevo === busTerm) return;
+    clearTimeout(busT);
+    busT = setTimeout(async () => {
+      busTerm = nuevo; BUS = null;
+      if (!nuevo) return renderPedidos();
+      renderPedidos();
+      try {
+        const r = API ? await LESesion.pedir('GET', `/api/admin/historial?buscar=${encodeURIComponent(nuevo)}`) : { dias: [] };
+        if (busTerm === nuevo) BUS = { term: nuevo, pedidos: crudos(r), hay_mas: r.hay_mas };
+      } catch { if (busTerm === nuevo) BUS = { term: nuevo, pedidos: [], error: true }; }
+      renderPedidos();
+    }, 350);
   }
-  const hoyJ = () => diaBog(new Date(Date.now() - 2 * 3600e3));
-  // Junta lo de hoy (en vivo) con los días del historial y arma día → solicitud → pedidos
-  function diasUnidos() {
-    const porId = new Map();
-    (HIST?.dias || []).forEach((d) => d.solicitudes.forEach((sl) => sl.pedidos.forEach((o) => porId.set(o.id, o))));
-    store.all().forEach((o) => porId.set(o.id, o));   // lo vivo manda
-    const term = ($('#search').value || '').trim().toLowerCase(), td = term.replace(/\D/g, '');
-    const pasa = (o) => FILTROS[filtro](o) && (!term
-      || [o.codigo, o.nombre, o.direccion, o.comercio, o.solicitud, o.repartidor_entrega, o.repartidor_recoge].some((v) => String(v || '').toLowerCase().includes(term))
-      || (td.length >= 3 && String(o.codigo).includes(td)));
-    const dias = new Map();
-    (HIST?.dias || []).forEach((d) => dias.set(d.dia, new Map()));
-    if (!histBusca && filtro === 'todos') dias.set(hoyJ(), dias.get(hoyJ()) || new Map());
-    for (const o of porId.values()) {
-      if (!pasa(o)) continue;
-      const dia = o.jornada || hoyJ(), k = o.solicitud || o.comercio_id || '—';
-      if (!dias.has(dia)) dias.set(dia, new Map());
-      const sols = dias.get(dia);
-      if (!sols.has(k)) sols.set(k, { codigo: o.solicitud, comercio: o.comercio || comercioDe(o), pedidos: [] });
-      sols.get(k).pedidos.push(o);
+  async function verMes(m) {
+    calMes = m; renderHistorial();
+    if (!API) return;
+    try { calN[m] = (await LESesion.pedir('GET', `/api/admin/historial/dias?mes=${m}`)).dias; if (calMes === m && calAbierto) renderHistorial(); } catch { /* el calendario sirve sin números */ }
+  }
+
+  // Agrupa por solicitud y calcula recogida / entrega
+  function porSolicitud(ps) {
+    const CERR = ['entregado', 'no_entregado', 'cancelado'], m = new Map();
+    for (const o of ps) {
+      const k = (o.jornada || '') + (o.solicitud || o.comercio_id || '—');
+      if (!m.has(k)) m.set(k, { k, dia: o.jornada, codigo: o.solicitud, comercio: o.comercio || comercioDe(o), pedidos: [] });
+      m.get(k).pedidos.push(o);
     }
-    const CERR = ['entregado', 'no_entregado', 'cancelado'];
-    return [...dias.entries()].sort((x, y) => (x[0] < y[0] ? 1 : -1)).map(([dia, sols]) => {
-      const solicitudes = [...sols.values()].sort((x, y) => String(x.comercio).localeCompare(String(y.comercio))).map((sl) => {
-        sl.pedidos.sort((x, y) => String(x.codigo).localeCompare(String(y.codigo)));
-        const vivos = sl.pedidos.filter((o) => o.estado !== 'cancelado');
-        return { ...sl, total: sl.pedidos.length, vivos: vivos.length,
-          recogidos: vivos.filter((o) => o.estado !== 'por_recoger').length, entregados: sl.pedidos.filter((o) => o.estado === 'entregado').length,
-          recogida_completa: sl.pedidos.every((o) => o.estado !== 'por_recoger'), entrega_completa: sl.pedidos.every((o) => CERR.includes(o.estado)),
-          cobro: vivos.reduce((t, o) => t + (o.cobro || 0), 0) };
-      });
-      const ps = solicitudes.flatMap((x) => x.pedidos);
-      return { dia, solicitudes, pedidos: ps.length, entregados: ps.filter((o) => o.estado === 'entregado').length,
-        fallidos: ps.filter((o) => ['no_entregado', 'cancelado'].includes(o.estado)).length, abiertos: ps.filter((o) => !CERR.includes(o.estado)).length };
-    }).filter((d) => d.pedidos || (d.dia === hoyJ() && !histBusca && filtro === 'todos'));
+    return [...m.values()].sort((x, y) => String(x.comercio).localeCompare(String(y.comercio))).map((sl) => {
+      sl.pedidos.sort((x, y) => String(x.codigo).localeCompare(String(y.codigo)));
+      const vivos = sl.pedidos.filter((o) => o.estado !== 'cancelado');
+      return { ...sl, total: sl.pedidos.length, vivos: vivos.length,
+        recogidos: vivos.filter((o) => o.estado !== 'por_recoger').length, entregados: sl.pedidos.filter((o) => o.estado === 'entregado').length,
+        recogida_completa: sl.pedidos.every((o) => o.estado !== 'por_recoger'), entrega_completa: sl.pedidos.every((o) => CERR.includes(o.estado)),
+        abiertos: sl.pedidos.filter((o) => !CERR.includes(o.estado)).length, cobro: vivos.reduce((t, o) => t + (o.cobro || 0), 0) };
+    });
   }
+  function solHTML(sl, abierta) {
+    const paso = (ok, n, t, que) => `<span class="hi-paso${ok ? ' ok' : ''}">${ok ? '✓ ' : ''}${que} <b>${n}/${t}</b></span>`;
+    return `<section class="hi-sol${abierta ? ' abierto' : ''}">
+      <button type="button" class="hi-sol-cab" data-action="sol-toggle" data-k="${esc(sl.k)}" aria-expanded="${abierta}">
+        <span class="hi-sol-cod"><small>Solicitud</small><b>${solTxt(sl.codigo)}</b></span>
+        <span class="hi-sol-com"><b>${esc(sl.comercio)}</b><small>${sl.total} pedido${sl.total === 1 ? '' : 's'}${sl.cobro ? ' · ' + money(sl.cobro) + ' por cobrar' : ''}</small></span>
+        <span class="hi-pasos">${paso(sl.recogida_completa, sl.recogidos, sl.vivos, 'Recogida')}${paso(sl.entrega_completa, sl.entregados, sl.total, 'Entrega')}</span>${chev}
+      </button>
+      ${abierta ? `<div class="rows">${sl.pedidos.map(orderRow).join('')}</div>` : ''}
+    </section>`;
+  }
+  function calHTML() {
+    const hoy = hoyJ(), [a, m] = calMes.split('-').map(Number), n = calN[calMes] || {};
+    const hueco = (new Date(Date.UTC(a, m - 1, 1)).getUTCDay() + 6) % 7, total = new Date(Date.UTC(a, m, 0)).getUTCDate();
+    const mesTxt = new Date(Date.UTC(a, m - 1, 15)).toLocaleDateString('es-CO', { month: 'long', timeZone: 'UTC' });
+    const suma = Object.values(n).reduce((t, x) => t + x.pedidos, 0);
+    return `<div class="pd-cal" role="dialog" aria-label="Elegir día">
+      <div class="pd-cal-cab">
+        <button type="button" class="pd-cal-flecha" data-action="cal-mes" data-n="-1" aria-label="Mes anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+        <p><b>${mesTxt.charAt(0).toUpperCase() + mesTxt.slice(1)} ${a}</b><small>${calN[calMes] ? (suma ? `${suma} pedido${suma === 1 ? '' : 's'}` : 'Sin pedidos') : '&nbsp;'}</small></p>
+        <button type="button" class="pd-cal-flecha" data-action="cal-mes" data-n="1" aria-label="Mes siguiente"${calMes >= hoy.slice(0, 7) ? ' disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+      </div>
+      <div class="pd-cal-semana" aria-hidden="true">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((x) => `<span>${x}</span>`).join('')}</div>
+      <div class="pd-cal-dias">${Array.from({ length: total }, (_, i) => {
+        const d = `${calMes}-${String(i + 1).padStart(2, '0')}`, x = n[d];
+        return `<button type="button" class="pd-cal-dia" data-action="cal-dia" data-dia="${d}" aria-pressed="${d === diaSel}"${d === hoy ? ' aria-current="date"' : ''}${d > hoy ? ' disabled' : ''}${x ? ' data-con' : ''}${i ? '' : ` style="grid-column:${hueco + 1}"`}>
+          <span>${i + 1}</span><small>${x ? x.pedidos : ''}</small>${x?.abiertos ? '<i title="Con pedidos en curso"></i>' : ''}</button>`;
+      }).join('')}</div>
+      <div class="pd-cal-pie"><button type="button" class="btn-sm" data-action="cal-dia" data-dia="${hoy}">Ir a hoy</button><span><i></i> con pedidos en curso</span></div>
+    </div>`;
+  }
+
   function renderHistorial() {
     const box = $('#orders');
     if (!box) return;
-    if (!HIST && !histCargando && !histError) { cargarHistorial(); return; }
-    const filtrando = filtro !== 'todos' || ($('#search').value || '').trim();
-    const dias = diasUnidos();
-    if (!dias.length) {
-      box.innerHTML = histCargando ? '<div class="empty"><p>Cargando…</p></div>'
-        : histError ? `<div class="empty"><p>${esc(histError)}</p><button type="button" class="btn-sm" data-action="hist-recargar">Reintentar</button></div>`
-        : `<div class="empty"><span class="isotipo"></span><p>${filtrando ? 'No hay pedidos que coincidan.' : 'Todavía no hay pedidos.'}</p></div>`;
+    if (!diaSel) diaSel = hoyJ();
+    if (!DIA && !diaCargando && !diaError) { cargarDia(diaSel); return; }
+    const term = ($('#search').value || '').trim().toLowerCase();
+    const buscando = term.length >= 3;
+    const coincide = (o) => !term || [o.codigo, o.nombre, o.direccion, o.comercio, o.solicitud, o.repartidor_entrega, o.repartidor_recoge].some((v) => String(v || '').toLowerCase().includes(term))
+      || (term.replace(/\D/g, '').length >= 3 && String(o.codigo).includes(term.replace(/\D/g, '')));
+
+    if (buscando) {   // resultados de todos los días, agrupados por día
+      const porId = new Map((BUS?.term && term.includes(BUS.term.toLowerCase().slice(0, 3)) ? BUS.pedidos : []).map((o) => [o.id, o]));
+      [...pedidosDelDia(), ...store.all()].forEach((o) => porId.set(o.id, o));
+      const ps = [...porId.values()].filter((o) => coincide(o) && FILTROS[filtro](o));
+      const dias = [...new Set(ps.map((o) => o.jornada || hoyJ()))].sort().reverse();
+      box.innerHTML = `<div class="pd-bar pd-bar-bus"><span class="pd-bus-txt">${ps.length} resultado${ps.length === 1 ? '' : 's'} para <b>«${esc(term)}»</b> en todos los días${!BUS ? ' <small>buscando…</small>' : ''}</span></div>
+        ${dias.length ? dias.map((d) => `<h3 class="pd-dia-tit">${diaNombre(d)}</h3><div class="pd-sols">${porSolicitud(ps.filter((o) => (o.jornada || hoyJ()) === d)).map((sl) => solHTML(sl, true)).join('')}</div>`).join('')
+          : `<div class="empty"><p>${BUS ? 'No hay pedidos que coincidan.' : 'Buscando…'}</p></div>`}`;
       return;
     }
-    const estadoSol = (ok, n, t, que) => `<span class="hi-paso${ok ? ' ok' : ''}">${ok ? '✓ ' : ''}${que} <b>${n}/${t}</b></span>`;
-    box.innerHTML = `<div class="hi-lista">${dias.map((d, i) => {
-      const abierto = filtrando || (histAbiertos.has('d:' + d.dia) !== (i === 0));   // el primer día abre solo; tocar invierte
-      return `<article class="hi-dia${abierto ? ' abierto' : ''}">
-        <button type="button" class="hi-dia-cab" data-action="hist-toggle" data-k="d:${d.dia}" aria-expanded="${abierto}">
-          <span class="hi-dia-tit"><b>${diaTxt(d.dia)}</b><small>${d.solicitudes.length} solicitud${d.solicitudes.length === 1 ? '' : 'es'} · ${d.pedidos} pedido${d.pedidos === 1 ? '' : 's'}</small></span>
-          <span class="hi-dia-cifras">
-            <span><b>${d.entregados}</b><small>entregados</small></span>
-            ${d.abiertos ? `<span class="abiertos"><b>${d.abiertos}</b><small>en curso</small></span>` : ''}
-            ${d.fallidos ? `<span class="fallidos"><b>${d.fallidos}</b><small>devueltos</small></span>` : ''}
-          </span>${chev}
-        </button>
-        ${abierto ? `<div class="hi-sols">${d.solicitudes.length ? d.solicitudes.map((sl) => {
-          const ab = filtrando || histAbiertos.has('s:' + d.dia + sl.codigo);
-          return `<section class="hi-sol${ab ? ' abierto' : ''}">
-            <button type="button" class="hi-sol-cab" data-action="hist-toggle" data-k="s:${d.dia}${sl.codigo}" aria-expanded="${ab}">
-              <span class="hi-sol-cod"><small>Solicitud</small><b>${solTxt(sl.codigo)}</b></span>
-              <span class="hi-sol-com"><b>${esc(sl.comercio)}</b><small>${sl.total} pedido${sl.total === 1 ? '' : 's'}${sl.cobro ? ' · ' + money(sl.cobro) + ' por cobrar' : ''}</small></span>
-              <span class="hi-pasos">${estadoSol(sl.recogida_completa, sl.recogidos, sl.vivos, 'Recogida')}${estadoSol(sl.entrega_completa, sl.entregados, sl.total, 'Entrega')}</span>${chev}
-            </button>
-            ${ab ? `<div class="rows">${sl.pedidos.map(orderRow).join('')}</div>` : ''}
-          </section>`;
-        }).join('') : '<p class="hi-vacio">Hoy todavía no hay pedidos.</p>'}</div>` : ''}
-      </article>`;
-    }).join('')}</div>` + (HIST?.hay_mas ? `<button type="button" class="btn-sm hi-mas" data-action="hist-mas"${histCargando ? ' disabled' : ''}>${histCargando ? 'Cargando…' : 'Ver días anteriores'}</button>` : '');
+
+    const todos = pedidosDelDia(), ps = todos.filter((o) => FILTROS[filtro](o) && coincide(o));
+    const sols = porSolicitud(ps), filtrando = filtro !== 'todos' || term;
+    const CERR = ['entregado', 'no_entregado', 'cancelado'];
+    const ent = todos.filter((o) => o.estado === 'entregado').length, abiertos = todos.filter((o) => !CERR.includes(o.estado)).length;
+    // pedidos en curso de días anteriores (para no perderlos de vista)
+    const viejos = store.all().filter((o) => o.jornada && o.jornada < hoyJ() && o.jornada !== diaSel && !CERR.includes(o.estado));
+    const ultimoViejo = viejos.map((o) => o.jornada).sort().reverse()[0];
+    const hoy = hoyJ();
+    box.innerHTML = `
+      <div class="pd-bar">
+        <div class="pd-fecha">
+          <button type="button" class="pd-flecha" data-action="dia-mover" data-n="-1" aria-label="Día anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+          <button type="button" class="pd-dia" data-action="cal-abrir" aria-expanded="${calAbierto}">${icoCal}<span><b>${diaNombre(diaSel)}</b>${diaSel === hoy || diaSel === correrDiaA(hoy, -1) ? `<small>${diaLargo(diaSel)}</small>` : ''}</span>${chev}</button>
+          <button type="button" class="pd-flecha" data-action="dia-mover" data-n="1" aria-label="Día siguiente"${diaSel >= hoy ? ' disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+        </div>
+        <div class="pd-resumen">
+          <span><b>${porSolicitud(todos).length}</b><small>solicitudes</small></span>
+          <span><b>${todos.length}</b><small>pedidos</small></span>
+          <span class="ok"><b>${ent}</b><small>entregados</small></span>
+          <span class="mov"><b>${abiertos}</b><small>en curso</small></span>
+        </div>
+        ${calAbierto ? calHTML() : ''}
+      </div>
+      ${viejos.length && ultimoViejo ? `<button type="button" class="pd-viejos" data-action="cal-dia" data-dia="${ultimoViejo}"><i></i>${viejos.length} pedido${viejos.length === 1 ? '' : 's'} en curso de días anteriores · ver ${diaNombre(ultimoViejo).toLowerCase()}${chev}</button>` : ''}
+      ${diaCargando && !todos.length ? '<div class="empty"><p>Cargando…</p></div>'
+        : diaError && !todos.length ? `<div class="empty"><p>${esc(diaError)}</p><button type="button" class="btn-sm" data-action="dia-recargar">Reintentar</button></div>`
+        : !sols.length ? `<div class="empty"><span class="isotipo"></span><p>${filtrando ? 'No hay pedidos que coincidan este día.' : diaSel === hoy ? 'Hoy todavía no hay solicitudes.' : 'Ese día no hubo solicitudes.'}</p></div>`
+        : `<div class="pd-sols">${sols.map((sl) => solHTML(sl, filtrando || sols.length === 1 || solAbiertas.has(sl.k))).join('')}</div>`}`;
   }
 
   function renderLiquidacion() {
@@ -1172,9 +1217,12 @@
     'bodega-cerrar': () => cerrarBodega(),
     'bodega-hacer': (el) => hacerBodega(el),
     'open-order': (el) => openDrawer(el.dataset.id),
-    'hist-toggle': (el) => { const k = el.dataset.k; if (histAbiertos.has(k)) histAbiertos.delete(k); else histAbiertos.add(k); renderHistorial(); },
-    'hist-mas': () => cargarHistorial(true),
-    'hist-recargar': () => cargarHistorial(),
+    'sol-toggle': (el) => { const k = el.dataset.k; if (solAbiertas.has(k)) solAbiertas.delete(k); else solAbiertas.add(k); renderHistorial(); },
+    'cal-abrir': () => { calAbierto = !calAbierto; if (calAbierto) verMes(diaSel.slice(0, 7)); else renderHistorial(); },
+    'cal-mes': (el) => verMes(correrMesA(calMes, Number(el.dataset.n))),
+    'cal-dia': (el) => { calAbierto = false; cargarDia(el.dataset.dia); },
+    'dia-mover': (el) => { const d = correrDiaA(diaSel, Number(el.dataset.n)); if (d <= hoyJ()) { calAbierto = false; cargarDia(d); } },
+    'dia-recargar': () => cargarDia(diaSel),
     'close-drawer': () => closeDrawer(),
     'set-estado': (el) => {
       const e = el.dataset.estado;
