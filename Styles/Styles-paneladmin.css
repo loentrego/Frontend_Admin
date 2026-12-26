@@ -1967,3 +1967,52 @@ body[data-vista="mapa"] .topbar .account { position: absolute; right: 0; top: 50
 :root[data-tema="claro"] .asg-parada-txt em { color: #4E6B00; }
 @media (prefers-color-scheme: light) { :root[data-tema="auto"] .asg-parada-txt em { color: #4E6B00; } :root[data-tema="auto"] .asg-barra i.asg-ya { background: rgba(27, 19, 112, .25); } }
 @media (prefers-reduced-motion: reduce) { .asg { animation: none; } .asg-cargando span { animation-duration: 2s; } }
+
+/* ===== Historial por día → solicitudes → pedidos ===== */
+.pl-tipo button[data-pl="historial"][aria-pressed="true"] svg { background: var(--ambar); color: #12092E; }
+#historial { display: flex; flex-direction: column; gap: 12px; margin-top: 1rem; }
+.hi-dia { border-radius: var(--r-lg); background: var(--bg-panel); border: 1px solid var(--border); overflow: hidden; }
+.hi-dia-cab, .hi-sol-cab { width: 100%; display: flex; align-items: center; gap: 14px; text-align: left; color: inherit; }
+.hi-dia-cab { padding: 14px 18px; }
+.hi-dia-cab:hover, .hi-sol-cab:hover { background: rgba(236, 233, 248, 0.04); }
+.hi-dia-tit { flex: 1 1 auto; min-width: 0; }
+.hi-dia-tit b { display: block; font-family: var(--font-display); font-size: 1rem; font-weight: 600; color: var(--text-strong); }
+.hi-dia-tit small, .hi-sol-com small { display: block; font-size: 0.8125rem; color: var(--muted); }
+.hi-dia-cifras { display: flex; gap: 18px; }
+.hi-dia-cifras span { text-align: right; }
+.hi-dia-cifras b { display: block; font-family: var(--font-display); font-size: 1.125rem; color: var(--ok); }
+.hi-dia-cifras .abiertos b { color: var(--move); }
+.hi-dia-cifras .fallidos b { color: var(--fail); }
+.hi-dia-cifras small { font-size: 0.6875rem; color: var(--muted); }
+.hi-chev { flex: 0 0 auto; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); transition: transform 0.2s var(--ease); }
+[aria-expanded="true"] > .hi-chev { transform: rotate(180deg); }
+.hi-sols { display: flex; flex-direction: column; gap: 8px; padding: 0 12px 12px; }
+.hi-sol { border-radius: var(--r-md); background: var(--bg-raised); border: 1px solid var(--border); }
+.hi-sol-cab { padding: 10px 14px; border-radius: var(--r-md); }
+.hi-sol-cod { flex: 0 0 104px; }
+.hi-sol-cod small { display: block; font-size: 0.625rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.hi-sol-cod b { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9375rem; letter-spacing: 0.06em; color: var(--text-strong); }
+.hi-sol-com { flex: 1 1 auto; min-width: 0; }
+.hi-sol-com b { display: block; font-weight: 600; color: var(--text-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hi-pasos { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.hi-paso { padding: 3px 9px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; color: var(--muted); background: rgba(236, 233, 248, 0.07); white-space: nowrap; }
+.hi-paso b { color: var(--text); }
+.hi-paso.ok { background: var(--ok-bg); color: var(--ok); }
+.hi-paso.ok b { color: inherit; }
+.hi-sol .rows { padding: 0 10px 10px; }
+@media (min-width: 761px) { .hi-sol .row { grid-template-columns: 118px minmax(0, 1.6fr) minmax(110px, 1fr) 84px 160px; } }
+.hi-mas { align-self: center; margin-top: 4px; }
+@media (max-width: 760px) {
+  .hi-dia-cab, .hi-sol-cab { position: relative; flex-wrap: wrap; padding-right: 44px; }
+  .hi-dia-cab { padding-top: 12px; padding-bottom: 12px; padding-left: 14px; }
+  .hi-dia-cab > .hi-chev, .hi-sol-cab > .hi-chev { position: absolute; right: 14px; top: 16px; }
+  .hi-dia-tit { flex: 1 1 100%; }
+  .hi-dia-cifras { gap: 16px; }
+  .hi-dia-cifras span { text-align: left; }
+  .pl-tipo button { flex: 1; justify-content: center; padding: 8px; }
+  .pl-tipo button svg { display: none; }
+  .hi-sol-cab { flex-wrap: wrap; row-gap: 6px; }
+  .hi-sol-cod { flex-basis: auto; }
+  .hi-pasos { order: 3; flex: 1 1 100%; justify-content: flex-start; }
+  .pl-tipo button small { display: none; }
+}

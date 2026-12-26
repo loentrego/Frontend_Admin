@@ -124,7 +124,7 @@
       try { localStorage.setItem(KEY, JSON.stringify(list)); } catch { /* modo privado */ }
       if (!silent) document.dispatchEvent(new CustomEvent('le:orders'));
     },
-    get(id) { return this.all().find((o) => o.id === id); },
+    get(id) { return this.all().find((o) => o.id === id) || HIST_PED.get(id); },
     update(id, fn) {
       const list = this.all();
       const o = list.find((x) => x.id === id);
@@ -193,6 +193,7 @@
     cuentas: { title: 'Cuentas', render: renderCuentas },
     mapa: { title: 'Mapa de despacho', render: () => window.LEMapa && window.LEMapa.montar() },
     liquidacion: { title: 'Pedidos', render: renderLiquidacion },   // vive dentro de Pedidos (interruptor arriba)
+    historial: { title: 'Pedidos', render: renderHistorial },       // también dentro de Pedidos
   };
   let view = 'resumen';
 
@@ -204,7 +205,7 @@
     if (v === 'bodega') { v = 'pedidos'; history.replaceState(null, '', '#pedidos'); setTimeout(abrirBodega, 0); }   // la bodega es la ventana "Escanear repartidor" de Pedidos                            // Intercambio ahora es "Pasar pedidos" en el mapa
     if (!VIEWS[v]) v = 'resumen';
     view = v;
-    const enMenu = v === 'liquidacion' ? 'pedidos' : v;
+    const enMenu = v === 'liquidacion' || v === 'historial' ? 'pedidos' : v;
     $$('[data-nav]').forEach((a) => a.setAttribute('aria-current', a.dataset.nav === enMenu ? 'page' : 'false'));
     $$('[data-pl]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pl === v)));
     $$('.view').forEach((s) => { s.hidden = s.id !== 'view-' + v; });
@@ -891,6 +892,67 @@
   const tarifaDe = (o) => Number(o.tarifa) || TARIFA;
   const estadoLiq = (e) => (e === 'pagada' ? '<span class="pill" data-tono="ok">Pagado</span>' : '<span class="pill" data-tono="wait">Por pagar</span>');
 
+  // ---------- Historial por día ----------
+  //  Cada jornada (la más nueva arriba) → sus solicitudes (número + comercio) → flechita con los pedidos.
+  //  GET /api/admin/historial · de a 7 jornadas con "Ver días anteriores".
+  const HIST_PED = new Map();       // los pedidos del historial, para abrir su detalle
+  let HIST = null, histCargando = false, histError = '';
+  const histAbiertos = new Set();   // días y solicitudes desplegados ('d:2026-12-26', 's:TMD2JGW')
+  const solTxt = (c) => (c ? `${c.slice(0, 3)}·${c.slice(3)}` : '—');
+  const diaTxt = (d) => {
+    const f = new Date(d + 'T12:00:00-05:00');
+    const t = f.toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Bogota' }).replace(',', '');
+    const hoy = diaBog(new Date(Date.now() - 2 * 3600e3)), ayer = diaBog(new Date(Date.now() - 26 * 3600e3));
+    return (d === hoy ? 'Hoy · ' : d === ayer ? 'Ayer · ' : '') + t.charAt(0).toUpperCase() + t.slice(1);
+  };
+  const chev = '<svg class="hi-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+  async function cargarHistorial(mas = false) {
+    if (histCargando) return;
+    histCargando = true; histError = '';
+    if (!mas) renderHistorial();
+    try {
+      const antes = mas && HIST?.dias.length ? `?antes_de=${HIST.dias.at(-1).dia}` : '';
+      const r = API ? await LESesion.pedir('GET', '/api/admin/historial' + antes) : { dias: [], hay_mas: false };
+      r.dias.forEach((d) => d.solicitudes.forEach((sl) => { sl.pedidos = sl.pedidos.map(pedidoUI); sl.pedidos.forEach((o) => HIST_PED.set(o.id, o)); }));
+      if (!mas && r.dias[0]) histAbiertos.add('d:' + r.dias[0].dia);   // el día más nuevo, abierto
+      HIST = mas && HIST ? { dias: [...HIST.dias, ...r.dias], hay_mas: r.hay_mas } : r;
+    } catch (e) { histError = e.message || 'No se pudo cargar el historial'; }
+    histCargando = false;
+    renderHistorial();
+  }
+  function renderHistorial() {
+    const box = $('#historial');
+    if (!box) return;
+    if (!HIST && !histCargando && !histError) return cargarHistorial();
+    if (!HIST) { box.innerHTML = histError ? `<div class="empty"><p>${esc(histError)}</p><button type="button" class="btn-sm" data-action="hist-recargar">Reintentar</button></div>` : '<div class="empty"><p>Cargando historial…</p></div>'; return; }
+    if (!HIST.dias.length) { box.innerHTML = '<div class="empty"><span class="isotipo"></span><p>Todavía no hay pedidos.</p></div>'; return; }
+    const estadoSol = (ok, n, t, que) => `<span class="hi-paso${ok ? ' ok' : ''}" title="${que}">${ok ? '✓ ' : ''}${que} <b>${n}/${t}</b></span>`;
+    box.innerHTML = HIST.dias.map((d) => {
+      const abierto = histAbiertos.has('d:' + d.dia);
+      return `<article class="hi-dia${abierto ? ' abierto' : ''}">
+        <button type="button" class="hi-dia-cab" data-action="hist-toggle" data-k="d:${d.dia}" aria-expanded="${abierto}">
+          <span class="hi-dia-tit"><b>${diaTxt(d.dia)}</b><small>${d.solicitudes.length} solicitud${d.solicitudes.length === 1 ? '' : 'es'} · ${d.pedidos} pedido${d.pedidos === 1 ? '' : 's'}</small></span>
+          <span class="hi-dia-cifras">
+            <span><b>${d.entregados}</b><small>entregados</small></span>
+            ${d.abiertos ? `<span class="abiertos"><b>${d.abiertos}</b><small>en curso</small></span>` : ''}
+            ${d.fallidos ? `<span class="fallidos"><b>${d.fallidos}</b><small>devueltos</small></span>` : ''}
+          </span>${chev}
+        </button>
+        ${abierto ? `<div class="hi-sols">${d.solicitudes.map((sl) => {
+          const ab = histAbiertos.has('s:' + sl.codigo);
+          return `<section class="hi-sol${ab ? ' abierto' : ''}">
+            <button type="button" class="hi-sol-cab" data-action="hist-toggle" data-k="s:${sl.codigo}" aria-expanded="${ab}">
+              <span class="hi-sol-cod"><small>Solicitud</small><b>${solTxt(sl.codigo)}</b></span>
+              <span class="hi-sol-com"><b>${esc(sl.comercio)}</b><small>${sl.total} pedido${sl.total === 1 ? '' : 's'}${sl.cobro ? ' · ' + money(sl.cobro) + ' por cobrar' : ''}</small></span>
+              <span class="hi-pasos">${estadoSol(sl.recogida_completa, sl.recogidos, sl.total - sl.pedidos.filter((o) => o.estado === 'cancelado').length, 'Recogida')}${estadoSol(sl.entrega_completa, sl.entregados, sl.total, 'Entrega')}</span>${chev}
+            </button>
+            ${ab ? `<div class="rows">${sl.pedidos.map(orderRow).join('')}</div>` : ''}
+          </section>`;
+        }).join('')}</div>` : ''}
+      </article>`;
+    }).join('') + (HIST.hay_mas ? `<button type="button" class="btn-sm hi-mas" data-action="hist-mas"${histCargando ? ' disabled' : ''}>${histCargando ? 'Cargando…' : 'Ver días anteriores'}</button>` : '');
+  }
+
   function renderLiquidacion() {
     const d = loadLiq(), all = store.all();
     const entregados = all.filter((o) => o.estado === 'entregado');
@@ -1083,6 +1145,9 @@
     'bodega-cerrar': () => cerrarBodega(),
     'bodega-hacer': (el) => hacerBodega(el),
     'open-order': (el) => openDrawer(el.dataset.id),
+    'hist-toggle': (el) => { const k = el.dataset.k; if (histAbiertos.has(k)) histAbiertos.delete(k); else histAbiertos.add(k); renderHistorial(); },
+    'hist-mas': () => cargarHistorial(true),
+    'hist-recargar': () => cargarHistorial(),
     'close-drawer': () => closeDrawer(),
     'set-estado': (el) => {
       const e = el.dataset.estado;

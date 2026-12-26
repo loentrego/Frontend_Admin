@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../Styles/Styles-paneladmin.css?v=77">
+<link rel="stylesheet" href="../Styles/Styles-paneladmin.css?v=78">
 <script>(function(){var t=localStorage.getItem('loentrego-admin-tema')||'auto';document.documentElement.dataset.tema=t;})();</script>
 <script src="../Scripts/sesion.js?v=5"></script>
 <script>window.LEYo = LESesion.proteger({ mostrar: false, operacion: true });   /* se muestra cuando el panel ya tiene los datos */</script>
@@ -116,10 +116,14 @@
 
     <!-- ===== Pedidos ===== -->
     <section class="view" id="view-pedidos" hidden>
-      <div class="mz-tipo cu-tipo pl-tipo" role="group" aria-label="Pedidos o liquidación">
+      <div class="mz-tipo cu-tipo pl-tipo" role="group" aria-label="Pedidos, historial o liquidación">
         <button type="button" data-pl="pedidos" aria-pressed="true">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>
           <span><b>Pedidos</b><small>en curso y cerrados</small></span>
+        </button>
+        <button type="button" data-pl="historial" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>
+          <span><b>Historial</b><small>por día y solicitud</small></span>
         </button>
         <button type="button" data-pl="liquidacion" aria-pressed="false">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v.01M18 14.5v.01"/></svg>
@@ -139,6 +143,25 @@
         </div>
       </div>
       <div id="orders"></div>
+    </section>
+
+    <!-- ===== Historial por día ===== -->
+    <section class="view" id="view-historial" hidden>
+      <div class="mz-tipo cu-tipo pl-tipo" role="group" aria-label="Pedidos, historial o liquidación">
+        <button type="button" data-pl="pedidos" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>
+          <span><b>Pedidos</b><small>en curso y cerrados</small></span>
+        </button>
+        <button type="button" data-pl="historial" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>
+          <span><b>Historial</b><small>por día y solicitud</small></span>
+        </button>
+        <button type="button" data-pl="liquidacion" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v.01M18 14.5v.01"/></svg>
+          <span><b>Liquidación</b><small>comercios y repartidores</small></span>
+        </button>
+      </div>
+      <div id="historial"></div>
     </section>
 
     <!-- ===== Repartidores ===== -->
@@ -266,10 +289,14 @@
 
     <!-- ===== Intercambio ===== -->
     <section class="view" id="view-liquidacion" hidden>
-      <div class="mz-tipo cu-tipo pl-tipo" role="group" aria-label="Pedidos o liquidación">
+      <div class="mz-tipo cu-tipo pl-tipo" role="group" aria-label="Pedidos, historial o liquidación">
         <button type="button" data-pl="pedidos" aria-pressed="false">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>
           <span><b>Pedidos</b><small>en curso y cerrados</small></span>
+        </button>
+        <button type="button" data-pl="historial" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>
+          <span><b>Historial</b><small>por día y solicitud</small></span>
         </button>
         <button type="button" data-pl="liquidacion" aria-pressed="true">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v.01M18 14.5v.01"/></svg>
@@ -323,6 +350,6 @@
 <script src="../Scripts/vendor/polygon-clipping.min.js"></script>
 <script src="../Scripts/mapa-zonas.js?v=61"></script>
 <script src="../Scripts/asignacion.js?v=1"></script>
-<script src="../Scripts/Scripts-paneladmin.js?v=60"></script>
+<script src="../Scripts/Scripts-paneladmin.js?v=61"></script>
 </body>
 </html>
