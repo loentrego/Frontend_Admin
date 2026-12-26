@@ -1108,6 +1108,7 @@ COMMIT;
     const sinAsignar = st.reduce((n, x) => n + x.sinAsignar, 0);
     const reTot = modoOp === 'entrega' ? territorio.reduce((n, t) => n + ((CONTEOS.get(t.id) || {}).reintentos || 0), 0) : 0;
     box.innerHTML = (reTot ? `<li class="mz-sep mz-noent"><b><i class="mz-cuadrito" aria-hidden="true"></i>${fmt(reTot)} no entregado${reTot === 1 ? '' : 's'} para volver a despachar</b><small>el pin fucsia en el mapa los ubica</small></li>` : '')
+      + (modoOp === 'recogida' ? `<li class="mz-asg"><button type="button" class="mz-asg-btn" data-asg-abrir><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/><circle cx="12" cy="12" r="3.2"/></svg><span><b>Asignar recogidas</b><small>${sinAsignar ? `${fmt(sinAsignar)} sin asignar · ` : ''}equipo, reglas y propuesta</small></span></button></li>` : '')
       + (sinAsignar ? `<li class="mz-sep"><b>${fmt(sinAsignar)} pedido${sinAsignar === 1 ? '' : 's'} sin ${modoOp === 'recogida' ? 'quién los recoja' : 'quién los entregue'}</b><small>${modoOp === 'recogida' ? 'elige una para repartir' : 'esperan que un repartidor los escanee en bodega'}</small></li>` : '')
       + (orden.length ? orden.map((i) => {
         const t = territorio[i], s2 = st[i], act = tipo === 'localidades' && elegida === i;
@@ -2031,5 +2032,5 @@ COMMIT;
   }
 
   // API para el equipo técnico / backend (no aparece en la interfaz)
-  window.LEMapa = { montar, zonasGeoJSON: () => aGeoJSON(), areasGeoJSON: () => areasGeoJSON(), localidadesGeoJSON: () => territorioGeoJSON(), asignar, sql: () => aSQL(), sqlAreas: () => aSQLAreas() };
+  window.LEMapa = { recargar: () => { dsp.clave = ''; return cargarConteos(); }, montar, zonasGeoJSON: () => aGeoJSON(), areasGeoJSON: () => areasGeoJSON(), localidadesGeoJSON: () => territorioGeoJSON(), asignar, sql: () => aSQL(), sqlAreas: () => aSQLAreas() };
 })();

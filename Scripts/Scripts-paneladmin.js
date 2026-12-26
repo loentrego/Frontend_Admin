@@ -45,7 +45,7 @@
   const COLORES_REP = ['#8FD3FF', '#FFB547', '#FF8FB1', '#7EE0C3', '#C3B9FF', '#FF9F6E', '#6FA8FF', '#F2DE6B'];
   const riderStyle = (id) => `style="--c:${COLORES_REP[Math.max(0, RIDERS.findIndex((r) => r.id === id)) % COLORES_REP.length]}"`;
   // El mapa de zonas usa esta lista para asignar repartidores a cada zona
-  window.LEAdmin = { riders: RIDERS };
+  window.LEAdmin = { riders: RIDERS, toast: (...a) => toast(...a) };
   // Quién entró (con la API saldrá de la sesión)
   const API = !!(window.LESesion && LESesion.real);
   // ---------- Pedidos del servidor ----------
