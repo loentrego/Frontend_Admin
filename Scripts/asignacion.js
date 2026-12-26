@@ -150,7 +150,7 @@
         <label class="asg-sw asg-sw-mini"><input type="checkbox" data-asg-regla="solo_su_zona" ${r.solo_su_zona ? 'checked' : ''}><i aria-hidden="true"></i><span><b>Solo su zona</b><small>Nada fuera de sus zonas</small></span></label>
         <label class="asg-sw asg-sw-mini"><input type="checkbox" data-asg-rehacer ${S.rehacer ? 'checked' : ''}><i aria-hidden="true"></i><span><b>Rehacer lo ya asignado</b><small>Vuelve a repartir todo lo por recoger</small></span></label>
       </div></section>
-      <p class="asg-ayuda asg-ayuda-motor">El reparto se calcula solo: primero quien ya conoce el comercio (30 días), luego parejo entre todos y que quede cerca de sus otras paradas. Las zonas cuentan para quien las tenga.</p>`;
+      <p class="asg-ayuda asg-ayuda-motor">El reparto se calcula solo y arma recorridos completos: cada repartidor toma un sector y se lleva todo lo de ahí hasta llenar su capacidad (su máximo; sin topes, su parte del total). Para crecer el recorrido pesa primero la cercanía, luego quién ya conoce el comercio (30 días) y su zona. Un comercio nunca se parte.</p>`;
     pie.innerHTML = `<button type="button" class="btn-sm" data-asg="a-equipo">Atrás</button>
       <button type="button" class="btn" data-asg="proponer">Ver propuesta</button>`;
   }
