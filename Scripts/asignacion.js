@@ -133,7 +133,7 @@
 
   // Reglas, en corto: topes generales (opcionales), dos interruptores y cuánto pesa cada criterio
   function pintarReglas(cuerpo, pie) {
-    const r = S.reglas, NIV = ['Nada', 'Muy poco', 'Poco', 'Medio', 'Mucho', 'Máximo'];
+    const r = S.reglas;
     const tope = (k, t, max) => {
       const on = r[k] != null;
       return `<div class="asg-tope" data-on="${on}">
@@ -150,10 +150,7 @@
         <label class="asg-sw asg-sw-mini"><input type="checkbox" data-asg-regla="solo_su_zona" ${r.solo_su_zona ? 'checked' : ''}><i aria-hidden="true"></i><span><b>Solo su zona</b><small>Nada fuera de sus zonas</small></span></label>
         <label class="asg-sw asg-sw-mini"><input type="checkbox" data-asg-rehacer ${S.rehacer ? 'checked' : ''}><i aria-hidden="true"></i><span><b>Rehacer lo ya asignado</b><small>Vuelve a repartir todo lo por recoger</small></span></label>
       </div></section>
-      <section class="asg-bloque"><h4 class="asg-h">Prioridades</h4>
-        <div class="asg-pesos">${PESOS.map(([k, t, ayuda]) => `
-          <label class="asg-peso" title="${esc(ayuda)}"><span class="asg-peso-t"><b>${t}</b><output>${NIV[r[k]]}</output></span>
-            <input type="range" min="0" max="5" step="1" data-asg-regla="${k}" value="${r[k]}" aria-valuetext="${NIV[r[k]].toLowerCase()}"></label>`).join('')}</div></section>`;
+      <p class="asg-ayuda asg-ayuda-motor">El reparto se calcula solo: primero quien ya conoce el comercio (30 días), luego parejo entre todos y que quede cerca de sus otras paradas. Las zonas cuentan para quien las tenga.</p>`;
     pie.innerHTML = `<button type="button" class="btn-sm" data-asg="a-equipo">Atrás</button>
       <button type="button" class="btn" data-asg="proponer">Ver propuesta</button>`;
   }
@@ -209,7 +206,7 @@
   }
   async function guardarReglas() {
     const r = S.reglas, o = S.datos.reglas, cambios = {};
-    for (const k of Object.keys(r)) if (r[k] !== o[k]) cambios[k] = r[k];
+    for (const k of ['max_pedidos', 'max_comercios', 'solo_su_zona']) if (r[k] !== o[k]) cambios[k] = r[k];
     if (Object.keys(cambios).length) S.datos.reglas = await LESesion.pedir('PUT', '/api/admin/asignacion/reglas', cambios);
   }
   async function proponer() {
