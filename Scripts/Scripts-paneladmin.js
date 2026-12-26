@@ -942,13 +942,18 @@
         abiertos: sl.pedidos.filter((o) => !CERR.includes(o.estado)).length, cobro: vivos.reduce((t, o) => t + (o.cobro || 0), 0) };
     });
   }
+  // Tarjeta de solicitud: comercio + número, y una métrica de cómo le fue (entregados · no entregados · en curso)
   function solHTML(sl, abierta) {
-    const paso = (ok, n, t, que) => `<span class="hi-paso${ok ? ' ok' : ''}">${ok ? '✓ ' : ''}${que} <b>${n}/${t}</b></span>`;
+    const no = sl.pedidos.filter((o) => o.estado === 'no_entregado' || o.estado === 'cancelado').length;
+    const curso = sl.total - sl.entregados - no, pc = (n) => (sl.total ? (n / sl.total) * 100 : 0);
     return `<section class="hi-sol${abierta ? ' abierto' : ''}">
       <button type="button" class="hi-sol-cab" data-action="sol-toggle" data-k="${esc(sl.k)}" aria-expanded="${abierta}">
-        <span class="hi-sol-cod"><small>Solicitud</small><b>${solTxt(sl.codigo)}</b></span>
-        <span class="hi-sol-com"><b>${esc(sl.comercio)}</b><small>${sl.total} pedido${sl.total === 1 ? '' : 's'}${sl.cobro ? ' · ' + money(sl.cobro) + ' por cobrar' : ''}</small></span>
-        <span class="hi-pasos">${paso(sl.recogida_completa, sl.recogidos, sl.vivos, 'Recogida')}${paso(sl.entrega_completa, sl.entregados, sl.total, 'Entrega')}</span>${chev}
+        <span class="hi-sol-com"><b>${esc(sl.comercio)}</b><small>Solicitud <code>${solTxt(sl.codigo)}</code></small></span>
+        <span class="sol-met" aria-label="${sl.entregados} de ${sl.total} entregados${no ? `, ${no} no entregados` : ''}${curso ? `, ${curso} en curso` : ''}">
+          <span class="sol-met-num"><b>${sl.entregados}</b>/${sl.total}<small>entregados</small></span>
+          <span class="sol-met-barra" aria-hidden="true"><i class="ok" style="width:${pc(sl.entregados)}%"></i><i class="no" style="width:${pc(no)}%"></i><i class="mov" style="width:${pc(curso)}%"></i></span>
+          <span class="sol-met-leyenda"><span class="ok">${sl.entregados} entregado${sl.entregados === 1 ? '' : 's'}</span>${no ? `<span class="no">${no} no entregado${no === 1 ? '' : 's'}</span>` : ''}${curso ? `<span class="mov">${curso} en curso</span>` : ''}</span>
+        </span>${chev}
       </button>
       ${abierta ? `<div class="rows">${sl.pedidos.map(orderRow).join('')}</div>` : ''}
     </section>`;

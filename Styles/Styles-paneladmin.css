@@ -1379,7 +1379,7 @@ body[data-vista="mapa"] .topbar h1 { font-size: 1.375rem; }
 /* ===== Mapa: despacho del día ===== */
 .mz-op { margin-bottom: 8px; }
 .mz-op button svg { fill: none; }
-.mz-op button[data-modo-op="recogida"][aria-pressed="true"] svg { background: var(--ambar); color: #12092E; }
+.mz-op button[data-modo-op="recogida"][aria-pressed="true"] svg { background: var(--cielo); color: #12092E; }
 .mz-op button[data-modo-op="entrega"][aria-pressed="true"] svg { background: var(--cielo); color: #12092E; }
 .dsp-barra { display: flex; height: 10px; border-radius: 99px; overflow: hidden; margin: 0.75rem 0 0.4rem; background: rgba(127, 120, 180, 0.15); }
 .dsp-barra i { width: var(--w); background: var(--c); }
@@ -1488,7 +1488,7 @@ body[data-vista="mapa"] .topbar .search { flex: 1 1 200px; min-width: 180px; max
 .mz-v2 .mz-seg-op button { display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px 7px 9px; border-radius: 9px; font-weight: 700; font-size: 0.8125rem; color: var(--muted); transition: background .15s, color .15s; }
 .mz-v2 .mz-seg-op svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .mz-v2 .mz-seg-op button[aria-pressed="true"] { background: var(--bg-raised, #fff); color: var(--text); box-shadow: 0 1px 4px rgba(18, 9, 46, .15); }
-.mz-v2 .mz-seg-op button[data-modo-op="recogida"][aria-pressed="true"] svg { color: var(--ambar, #FFB547); }
+.mz-v2 .mz-seg-op button[data-modo-op="recogida"][aria-pressed="true"] svg { color: var(--cielo, #8FD3FF); }
 .mz-v2 .mz-seg-op button[data-modo-op="entrega"][aria-pressed="true"] svg { color: #3BA7E8; }
 .mz-v2 .mz-mando-sep { width: 1px; height: 26px; background: var(--border); margin: 0 2px; }
 .mz-v2 .mz-capas-wrap { position: relative; }
@@ -1539,7 +1539,7 @@ body[data-vista="mapa"] .topbar .account { position: absolute; right: 0; top: 50
 .mz-v2 .mzp-op button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 8px; border-radius: 9px; font-weight: 700; font-size: 0.875rem; color: var(--muted); }
 .mz-v2 .mzp-op svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .mz-v2 .mzp-op button[aria-pressed="true"] { background: var(--bg-raised, #fff); color: var(--text); box-shadow: 0 1px 4px rgba(18, 9, 46, .15); }
-.mz-v2 .mzp-op button[data-modo-op="recogida"][aria-pressed="true"] svg { color: var(--ambar, #FFB547); }
+.mz-v2 .mzp-op button[data-modo-op="recogida"][aria-pressed="true"] svg { color: var(--cielo, #8FD3FF); }
 .mz-v2 .mzp-op button[data-modo-op="entrega"][aria-pressed="true"] svg { color: #3BA7E8; }
 .mz-v2 .mzp-periodo { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; padding: 3px; border-radius: 10px; background: rgba(127, 120, 180, 0.08); }
 .mz-v2 .mzp-periodo button { padding: 6px 2px; border-radius: 7px; font-size: 0.75rem; font-weight: 700; color: var(--muted); white-space: nowrap; }
@@ -2168,3 +2168,18 @@ body[data-vista="mapa"] .topbar .account { position: absolute; right: 0; top: 50
 :root[data-tema="auto"] .pd-cal-dia[aria-current] { box-shadow: inset 0 0 0 2px #8FAE1B; }
 :root[data-tema="auto"] .pd-cal-dia[aria-pressed="true"] small { color: #D9F27A; }
 }
+
+/* Solicitud: comercio + número y la métrica de entregas */
+.hi-sol-com code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8125rem; letter-spacing: .05em; color: var(--text); }
+.sol-met { display: grid; grid-template-columns: auto 160px; grid-template-areas: "num barra" "ley ley"; align-items: center; column-gap: 12px; row-gap: 5px; }
+.sol-met-num { grid-area: num; font-size: .8125rem; color: var(--muted); white-space: nowrap; }
+.sol-met-num b { font-family: var(--font-display); font-size: 1.25rem; color: var(--ok); }
+.sol-met-num small { margin-left: 4px; font-size: .6875rem; }
+.sol-met-barra { grid-area: barra; display: flex; height: 8px; border-radius: 999px; overflow: hidden; background: rgba(236, 233, 248, .1); }
+.sol-met-barra i { display: block; height: 100%; }
+.sol-met-barra .ok { background: var(--lima, #B5DB2E); } .sol-met-barra .no { background: var(--fail); } .sol-met-barra .mov { background: color-mix(in srgb, var(--move) 55%, transparent); }
+.sol-met-leyenda { grid-area: ley; display: flex; justify-content: flex-end; gap: 10px; font-size: .6875rem; font-weight: 600; }
+.sol-met-leyenda .ok { color: var(--ok); } .sol-met-leyenda .no { color: var(--fail); } .sol-met-leyenda .mov { color: var(--move); }
+:root[data-tema="claro"] .sol-met-barra { background: #E2DDF5; } :root[data-tema="claro"] .sol-met-barra .ok { background: #9BC21F; }
+@media (prefers-color-scheme: light) { :root[data-tema="auto"] .sol-met-barra { background: #E2DDF5; } :root[data-tema="auto"] .sol-met-barra .ok { background: #9BC21F; } }
+@media (max-width: 760px) { .sol-met { flex: 1 1 100%; grid-template-columns: auto 1fr; } .sol-met-leyenda { justify-content: flex-start; } }
